@@ -1,0 +1,32 @@
+# İnternetsiz örnek senaryo: 15x15 ızgara şehir, iki istasyon, yalnızca ambulans.
+# Faz 1'in amacı v1 ile aynı problemi (tek tip araç) yeni altyapıda kurmak.
+name: ornek_grid
+seed: 1000
+duration_h: 12
+target_response_min: 8
+
+network:
+  kind: grid
+  rows: 15
+  cols: 15
+  spacing_m: 200
+  seed: 7
+
+stations:
+  - name: Kuzey 112
+    at: [0.3, 0.75]
+    vehicles: {ambulance: 3}
+  - name: Güney 112
+    at: [0.7, 0.25]
+    vehicles: {ambulance: 3}
+
+# Saat başına çağrı (24 değerlik profil de verilebilir).
+arrivals_per_hour: 6
+
+incident_types:
+  - name: tibbi_acil
+    weight: 1.0
+    requirements: {ambulance: 1}
+    priority_weights: [0.2, 0.3, 0.3, 0.2]
+    service_mean_min: 20
+    service_sd_min: 6

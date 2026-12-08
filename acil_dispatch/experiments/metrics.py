@@ -1,0 +1,121 @@
+"""Tek bir simülasyon koşusundan metrik çıkarma ve tohumlar üzerinden özetleme."""
+from __future__ import annotations
+
+import math
+from dataclasses import asdict, dataclass
+
+import numpy as np
+
+
+@dataclass
+class RunMetrics:
+    policy: str
+    seed: int
+    calls: int
+    resolved: int
+    unserved: int
+    first_resp_mean_min: float      # ilk aracın varış süresi
+    first_resp_p90_min: float
+    full_resp_mean_min: float       # gereken ekibin tamamının varış süresi
+    full_resp_p90_min: float
+    within_target_pct: float        # ilk araç hedef sürede (tüm çağrılar)
+    critical_within_target_pct: float
+    queue_wait_mean_min: float      # çağrı → ilk atama
+    utilization_pct: float          # araçların görevde geçen zaman oranı
+    reroutes: int                   # dönüş yolundan yeniden atama sayısı
+    decision_ms_mean: float
+    shortest_path_searches: int
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+def _pct(xs, q):
+    return float(np.percentile(xs, q)) if xs else math.nan
+
+
+def _mean(xs):
+    return float(np.mean(xs)) if xs else math.nan
+
+
+def collect_metrics(sim, policy_name: str, seed: int) -> RunMetrics:
+    incs = list(sim.incidents.values())
+    target_s = sim.cfg.target_response_min * 60.0
+    first = [i.first_arrival - i.created for i in incs if not math.isinf(i.first_arrival)]
+    full = [i.full_team_arrival - i.created for i in incs if not math.isinf(i.full_team_arrival)]
+    waits = [i.first_dispatch - i.created for i in incs if i.first_dispatch is not None]
+    within = [i for i in incs if i.first_arrival - i.created <= target_s]
+    critical = [i for i in incs if i.priority == 4]
+    crit_within = [i for i in critical if i.first_arrival - i.created <= target_s]
+    horizon = sim.now if sim.now > 0 else 1.0
+    util = _mean([v.busy_time / horizon for v in sim.vehicles.values()])
+    return RunMetrics(
+        policy=policy_name, seed=seed, calls=len(incs),
+        resolved=sum(i.resolved_at is not None for i in incs),
+        unserved=sum(i.resolved_at is None for i in incs),
+        first_resp_mean_min=_mean(first) / 60, first_resp_p90_min=_pct(first, 90) / 60,
+        full_resp_mean_min=_mean(full) / 60, full_resp_p90_min=_pct(full, 90) / 60,
+        within_target_pct=100.0 * len(within) / len(incs) if incs else math.nan,
+        critical_within_target_pct=100.0 * len(crit_within) / len(critical) if critical else math.nan,
+        queue_wait_mean_min=_mean(waits) / 60,
+        utilization_pct=100.0 * util,
+        reroutes=sim.reroute_count,
+        decision_ms_mean=1000.0 * _mean(sim.decision_times),
+        shortest_path_searches=sim.oracle.searches,
+    )
+
+
+SUMMARY_FIELDS = [
+    ("first_resp_mean_min", "İlk varış ort. (dk)"),
+    ("first_resp_p90_min", "İlk varış p90 (dk)"),
+    ("full_resp_mean_min", "Tam ekip ort. (dk)"),
+    ("within_target_pct", "Hedefte (%)"),
+    ("critical_within_target_pct", "Kritik hedefte (%)"),
+    ("queue_wait_mean_min", "Kuyruk bekleme (dk)"),
+    ("utilization_pct", "Kullanım (%)"),
+    ("decision_ms_mean", "Karar süresi (ms)"),
+]
+
+
+def mean_ci(xs: list[float], level: float = 0.95) -> tuple[float, float]:
+    """Ortalama ve güven aralığı yarı genişliği (t dağılımı; SciPy yoksa normal)."""
+    xs = [x for x in xs if not math.isnan(x)]
+    n = len(xs)
+    if n == 0:
+        return math.nan, math.nan
+    m = float(np.mean(xs))
+    if n == 1:
+        return m, math.nan
+    try:
+        from scipy import stats
+        q = float(stats.t.ppf(0.5 + level / 2, n - 1))
+    except ImportError:  # pragma: no cover
+        q = 1.96
+    return m, q * float(np.std(xs, ddof=1)) / math.sqrt(n)
+
+
+def summarize(runs: list[RunMetrics]) -> dict[str, dict[str, tuple[float, float]]]:
+    by_policy: dict[str, list[RunMetrics]] = {}
+    for r in runs:
+        by_policy.setdefault(r.policy, []).append(r)
+    return {p: {f: mean_ci([getattr(r, f) for r in rs]) for f, _ in SUMMARY_FIELDS}
+            for p, rs in by_policy.items()}
+
+
+def paired_test(runs: list[RunMetrics], a: str, b: str, field: str = "first_resp_mean_min"):
+    """Aynı tohumlar üzerinde iki politikanın eşleştirilmiş Wilcoxon testi.
+
+    Döndürür: (ortalama fark b − a, p değeri). SciPy yoksa p = nan.
+    """
+    xa = {r.seed: getattr(r, field) for r in runs if r.policy == a}
+    xb = {r.seed: getattr(r, field) for r in runs if r.policy == b}
+    seeds = sorted(set(xa) & set(xb))
+    diffs = [xb[s] - xa[s] for s in seeds if not (math.isnan(xa[s]) or math.isnan(xb[s]))]
+    if not diffs:
+        return math.nan, math.nan
+    try:
+        from scipy import stats
+        p = float(stats.wilcoxon(diffs).pvalue) if any(d != 0 for d in diffs) else 1.0
+    except (ImportError, ValueError):
+        p = math.nan
+    return float(np.mean(diffs)), p

@@ -1,13 +1,90 @@
-# AcilDurumKaynakOptimizasyonProjesi
+# Acil Durum Kaynak Tahsisi Optimizasyonu
 
-This project evaluates the performance of Dijkstra, A*, and Greedy algorithms for emergency vehicle routing using OpenStreetMap data. The simulation is conducted on the Istanbul road network to determine the most efficient algorithm for real-time emergency response.
+Ambulans, itfaiye ve polis araçlarının olaylara gönderimini (dispatch) gerçek yol ağı üzerinde modelleyen,
+olay güdümlü bir simülasyon ve atama algoritmaları karşılaştırma çalışması.
 
-Core Objective
-Comparison of pathfinding algorithms based on execution time, optimality, and success rate under 50 different test scenarios in a dynamic simulation environment.
+- **v1** (Algoritmalar dersi dönem projesi): tek tip araç, tek merkez, Dijkstra / A* / Greedy rota karşılaştırması.
+  Orijinal notebook ve rapor [`v1/`](v1/) klasöründe.
+- **v2** (geliştirme aşamasında): çok tipli araçlar, olay tipine göre gereken araç kombinasyonları,
+  eşzamanlı çoklu araç gönderimi ve Hungarian, min-cost flow ve ILP tabanlı atama politikaları.
 
-Technical Specifications
-Data Source: OpenStreetMap (OSM)
+## v2 yol haritası
 
-Algorithms: Dijkstra, A-Star, Greedy Search
+| Faz | İçerik | Durum |
+| --- | --- | --- |
+| 1 | Paket altyapısı, süre tabanlı yol ağı, kendi Dijkstra/A*, tohumlu motor, P0/P1, testler | Tamam |
+| 2 | Ambulans, itfaiye, polis; OSM'den istasyon/hastane/karakol; hastane nakli, devriye | Sırada |
+| 3 | P2 Hungarian, P3 min-cost flow, P4 ILP (koordinasyonlu atama) | |
+| 4 | Konumlandırma (MCLP), senaryolar, istatistiksel karşılaştırma | |
+| 5 | Harita animasyonu, rapor | |
 
-Features: Priority-based call management, dynamic resource allocation, and real-time route calculation.
+## Kurulum
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e .[dev]        # testler ve istatistik için
+pip install -e .[osm]        # gerçek OSM ağı için (osmnx)
+```
+
+## Kullanım
+
+Politika karşılaştırması (aynı tohumlu çağrı dizileri, %95 güven aralığı, eşleştirilmiş Wilcoxon testi):
+
+```bash
+python -m acil_dispatch.experiments --config configs/ornek_grid_yogun.yaml --policies p0 p1 --seeds 30 --out results/yogun.csv
+```
+
+Rota algoritmaları karşılaştırması (v1 deneyinin düzeltilmiş hali):
+
+```bash
+python -m acil_dispatch.experiments.routing_benchmark --config configs/ornek_grid.yaml --pairs 300
+```
+
+Gerçek ağ için `configs/kadikoy_osm.yaml` kullanılır. İlk çalıştırmada internet gerekir; ağ `cache/` altına
+kaydedilir ve sonraki koşular internetsiz çalışır.
+
+Testler:
+
+```bash
+pytest
+```
+
+## Yapı
+
+```
+acil_dispatch/
+  network/      yol ağı (OSM veya sentetik ızgara), süre ağırlıkları, Dijkstra / A* / açgözlü arama, varış süresi kahini
+  model/        araç, olay, yolculuk (Trip) veri yapıları
+  sim/          olay güdümlü motor, senaryo ve çağrı üretici
+  policies/     atama politikaları (P0, P1; P2–P4 Faz 3'te)
+  experiments/  deney koşucusu, metrikler, rota karşılaştırması
+configs/        senaryo dosyaları (YAML)
+tests/          pytest
+v1/             geçen yılın notebook'u ve raporu
+```
+
+## Model
+
+- Kenar ağırlığı metre değil **saniye**: hız yol tipine göre atanır (OSM `highway` etiketi).
+- Her olay tipi bir **gereksinim vektörü** taşır (ör. `{fire: 2, ambulance: 1}`). Olay yerindeki iş, gereken
+  ekibin tamamı varınca başlar; bu yüzden hem ilk aracın hem de tam ekibin varış süresi ölçülür.
+- Dönüş yolundaki araç yeniden atanabilir; araç bulunduğu kenarın sonundaki düğümden yeni rotaya geçer.
+- Atama için her olaydan **ters yönde tek Dijkstra** çalıştırılır ve önbelleğe alınır: tüm araçların o olaya
+  varış süreleri, araç sayısından bağımsız olarak tek aramayla bulunur.
+- A* sezgiseli = kuş uçuşu mesafe / ağdaki en yüksek kuş uçuşu hız. Kabul edilebilir ve tutarlıdır,
+  bu yüzden A* Dijkstra ile aynı (optimal) sonucu daha az düğüm genişleterek bulur.
+
+### Atama politikaları
+
+| Kod | Politika | Fikir |
+| --- | --- | --- |
+| P0 | En yakın araç | Olaylar geliş sırasıyla; her eksik slota varış süresi en kısa uygun araç |
+| P1 | Öncelikli en yakın araç | Önce yüksek öncelikli olaylar; slot başına en yakın araç |
+
+### v1'e göre düzeltmeler
+
+- v1'de araç adayları arasından rotası en hızlı *hesaplanan* araç seçiliyordu (`execution_time`);
+  v2'de seçim tahmini varış süresine göre yapılır.
+- v1'de bekleyen çağrı ancak bir araç merkeze varınca ele alınıyordu; v2'de dönüş yolundaki araç atanabilir.
+- v1'de "keşfedilen düğüm" sayıları tahmindi; v2'deki algoritmalar genişletilen düğümleri gerçekten sayar.
+- Tüm koşular tohumludur ve interaktif menü yerine komut satırından toplu çalışır.
