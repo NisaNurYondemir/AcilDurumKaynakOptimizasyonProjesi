@@ -1,0 +1,62 @@
+# Arayüz demosu: ambulans, itfaiye ve polisle çok tipli senaryo (sentetik ızgara).
+# Olay tipleri birden çok araç tipi ister; iş, ekibin tamamı varınca başlar.
+# Faz 2'de aynı yapı gerçek OSM istasyonlarıyla kurulacak.
+name: demo_cok_tipli
+seed: 3000
+duration_h: 6
+target_response_min: 8
+
+network:
+  kind: grid
+  rows: 18
+  cols: 18
+  spacing_m: 180
+  seed: 11
+
+stations:
+  - name: Merkez 112
+    at: [0.5, 0.5]
+    vehicles: {ambulance: 3}
+  - name: Kuzey 112
+    at: [0.2, 0.85]
+    vehicles: {ambulance: 2}
+  - name: Doğu İtfaiye
+    at: [0.85, 0.6]
+    vehicles: {fire: 3}
+  - name: Batı İtfaiye
+    at: [0.15, 0.2]
+    vehicles: {fire: 2}
+  - name: Güney Karakol
+    at: [0.6, 0.1]
+    vehicles: {police: 3}
+  - name: Kuzey Karakol
+    at: [0.7, 0.9]
+    vehicles: {police: 2}
+
+arrivals_per_hour: [8, 10, 12, 12, 10, 8]
+
+incident_types:
+  - name: tibbi_acil
+    weight: 0.5
+    requirements: {ambulance: 1}
+    priority_weights: [0.2, 0.3, 0.3, 0.2]
+    service_mean_min: 20
+    service_sd_min: 6
+  - name: trafik_kazasi
+    weight: 0.2
+    requirements: {ambulance: 1, police: 1}
+    priority_weights: [0.1, 0.3, 0.4, 0.2]
+    service_mean_min: 25
+    service_sd_min: 8
+  - name: yangin
+    weight: 0.1
+    requirements: {fire: 2, ambulance: 1}
+    priority_weights: [0.0, 0.2, 0.4, 0.4]
+    service_mean_min: 35
+    service_sd_min: 10
+  - name: asayis
+    weight: 0.2
+    requirements: {police: 1}
+    priority_weights: [0.3, 0.4, 0.2, 0.1]
+    service_mean_min: 15
+    service_sd_min: 5
