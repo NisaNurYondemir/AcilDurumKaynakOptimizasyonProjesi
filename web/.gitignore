@@ -1,0 +1,6 @@
+node_modules
+dist
+dev-dist
+*.log
+# Statik demo verisi CI'da üretilir: python -m acil_dispatch.web.export
+public/data

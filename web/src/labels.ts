@@ -1,0 +1,63 @@
+import type { EventKind, VehicleKind, VehicleStateCode } from './types'
+import type { IncidentStatus } from './playback'
+
+export const KIND_LABEL: Record<VehicleKind, string> = {
+  ambulance: 'Ambulans',
+  fire: 'İtfaiye',
+  police: 'Polis',
+}
+
+// Kategorik palet: ilk üç yuva (tüm çiftlerde renk körlüğüne dayanıklı).
+export const KIND_COLOR: Record<VehicleKind, string> = {
+  police: '#257de0',
+  fire: '#f47230',
+  ambulance: '#00b894',
+}
+
+export const STATE_LABEL: Record<VehicleStateCode, string> = {
+  IDLE: 'Boşta',
+  DISPATCHED: 'Yolda',
+  ON_SCENE: 'Olay yerinde',
+  RETURNING: 'Dönüyor',
+}
+
+export const INCIDENT_STATUS_LABEL: Record<IncidentStatus, string> = {
+  waiting: 'Araç bekliyor',
+  enroute: 'Araç yolda',
+  onscene: 'Ekip olay yerinde',
+}
+
+export const PRIORITY_LABEL: Record<number, string> = { 1: 'Düşük', 2: 'Orta', 3: 'Yüksek', 4: 'Kritik' }
+
+export const TYPE_LABEL: Record<string, string> = {
+  tibbi_acil: 'Tıbbi acil',
+  trafik_kazasi: 'Trafik kazası',
+  yangin: 'Yangın',
+  asayis: 'Asayiş',
+}
+export const typeLabel = (t: string) => TYPE_LABEL[t] ?? t.replace(/_/g, ' ')
+
+export const EVENT_LABEL: Record<EventKind, string> = {
+  CALL: 'Yeni çağrı',
+  ASSIGN: 'Atama',
+  REROUTE: 'Dönüşten atama',
+  ARRIVE: 'Varış',
+  CLEAR: 'Olay kapandı',
+  HOME: 'İstasyona döndü',
+}
+
+// Politika renkleri: kategorik palet sırası (varlığa sabit, sıraya değil).
+const POLICY_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']
+export function policyColor(id: string): string {
+  const n = parseInt(id.replace(/\D/g, ''), 10)
+  return POLICY_COLORS[(Number.isFinite(n) ? n : 0) % POLICY_COLORS.length]
+}
+
+export const POLICY_NAME: Record<string, string> = {
+  p0: 'P0 Açgözlü',
+  p1: 'P1 Öncelikli açgözlü',
+  p2: 'P2 Hungarian',
+  p3: 'P3 Min-cost flow',
+  p4: 'P4 ILP',
+}
+export const policyName = (id: string) => POLICY_NAME[id] ?? id.toUpperCase()
