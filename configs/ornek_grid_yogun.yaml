@@ -1,0 +1,32 @@
+# Kaynak kıtlığı: ornek_grid ile aynı şehir, 4 ambulans ve daha fazla çağrı.
+# Faz 1'in amacı v1 ile aynı problemi (tek tip araç) yeni altyapıda kurmak.
+name: ornek_grid_yogun
+seed: 1000
+duration_h: 12
+target_response_min: 8
+
+network:
+  kind: grid
+  rows: 15
+  cols: 15
+  spacing_m: 200
+  seed: 7
+
+stations:
+  - name: Kuzey 112
+    at: [0.3, 0.75]
+    vehicles: {ambulance: 2}
+  - name: Güney 112
+    at: [0.7, 0.25]
+    vehicles: {ambulance: 2}
+
+# Saat başına çağrı (24 değerlik profil de verilebilir).
+arrivals_per_hour: 8
+
+incident_types:
+  - name: tibbi_acil
+    weight: 1.0
+    requirements: {ambulance: 1}
+    priority_weights: [0.2, 0.3, 0.3, 0.2]
+    service_mean_min: 20
+    service_sd_min: 6

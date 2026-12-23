@@ -1,0 +1,33 @@
+# Gerçek ağ: Kadıköy merkezli 3 km yarıçaplı OSM sürüş ağı.
+# İlk çalıştırmada internet ve osmnx gerekir (pip install -e .[osm]);
+# ağ cache/ altına kaydedilir, sonraki koşular internetsiz çalışır.
+# Faz 2'de istasyonlar OSM'deki gerçek 112, itfaiye ve karakol konumlarından gelecek.
+name: kadikoy_osm
+seed: 2000
+duration_h: 12
+target_response_min: 8
+
+network:
+  kind: osm
+  center: [40.9900, 29.0290]
+  dist_m: 3000
+  cache: cache/kadikoy_3km.graphml
+
+stations:
+  - name: Kuzey
+    at: [0.35, 0.7]
+    vehicles: {ambulance: 3}
+  - name: Güney
+    at: [0.65, 0.3]
+    vehicles: {ambulance: 3}
+
+# Gece düşük, akşam yüksek saatlik çağrı profili (çağrı/saat).
+arrivals_per_hour: [3, 2, 2, 2, 2, 3, 4, 6, 7, 7, 7, 7, 7, 7, 7, 8, 9, 10, 10, 9, 8, 6, 5, 4]
+
+incident_types:
+  - name: tibbi_acil
+    weight: 1.0
+    requirements: {ambulance: 1}
+    priority_weights: [0.2, 0.3, 0.3, 0.2]
+    service_mean_min: 20
+    service_sd_min: 6
