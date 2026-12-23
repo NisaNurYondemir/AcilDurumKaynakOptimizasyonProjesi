@@ -314,6 +314,30 @@ export function SimPanel(p: Props) {
             <dd>{fmtMin(p.report.metrics.queue_wait_mean_min)} dk</dd>
             <dt>Araç kullanım oranı</dt>
             <dd>{p.report.metrics.utilization_pct == null ? '–' : `%${p.report.metrics.utilization_pct.toFixed(0)}`}</dd>
+            {!!p.report.metrics.transports && (
+              <>
+                <dt>Hastaneye nakil</dt>
+                <dd>
+                  {p.report.metrics.transports} hasta · çağrıdan hastaneye ort. {fmtMin(p.report.metrics.call_to_hospital_mean_min)} dk
+                </dd>
+                <dt>Hastanede devir sırası ort.</dt>
+                <dd>{fmtMin(p.report.metrics.hospital_wait_mean_min)} dk</dd>
+              </>
+            )}
+            {!!p.report.metrics.patrol_dispatches && (
+              <>
+                <dt>Devriyeden atama</dt>
+                <dd>{p.report.metrics.patrol_dispatches}</dd>
+              </>
+            )}
+            {!!(p.report.metrics.escalations || p.report.metrics.partial_starts) && (
+              <>
+                <dt>Büyüyen olay / eksik ekiple başlama</dt>
+                <dd>
+                  {p.report.metrics.escalations ?? 0} / {p.report.metrics.partial_starts ?? 0}
+                </dd>
+              </>
+            )}
             {Object.entries(p.report.routing).map(([a, r]) => [
               <dt key={`a${a}`}>{routingLabel(a)}</dt>,
               <dd key={`b${a}`}>

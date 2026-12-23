@@ -331,6 +331,8 @@ button.secondary:hover { background: var(--surface-2); }
 .station-marker { display: flex; align-items: center; gap: 6px; pointer-events: auto; cursor: default; }
 .station-icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .station-icon svg { width: 17px; height: 17px; fill: #fff; }
+.hospital-badge { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; border: 2px solid #fff; margin-left: -12px; margin-top: -16px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.hospital-badge svg { width: 11px; height: 11px; fill: #fff; }
 .station-label { display: flex; flex-direction: column; line-height: 1.15; background: rgba(255,255,255,.92); color: #191919; padding: 2px 6px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.25); white-space: nowrap; font-size: 12px; }
 .station-label small { font-size: 11px; color: #555; }
 .dot.square { border-radius: 3px; background: #444; }

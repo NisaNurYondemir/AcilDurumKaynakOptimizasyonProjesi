@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Network } from '../types'
 import type { Playback } from '../playback'
-import { KIND_COLOR, KIND_LABEL, STATE_LABEL } from '../labels'
+import { HOSPITAL_COLOR, KIND_COLOR, KIND_LABEL, STATE_LABEL } from '../labels'
 
 interface Props {
   net: Network
@@ -182,7 +182,8 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
         paint: {
           'circle-radius': compact ? 4.5 : 6.5,
           'circle-color': kindColorExpr,
-          'circle-opacity': ['case', ['==', ['get', 'state'], 'RETURNING'], 0.55, 1],
+          // Dönen araç soluk, devriyedeki polis yarı soluk; görevdekiler tam renk.
+          'circle-opacity': ['match', ['get', 'state'], 'RETURNING', 0.55, 'PATROLLING', 0.7, 1],
           'circle-stroke-color': surface,
           'circle-stroke-width': 2,
         },
@@ -311,11 +312,13 @@ const STATION_ICON: Record<string, string> = {
   // polis: kalkan
   police: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',
   mixed: '<path d="M3 21V9l9-6 9 6v12h-6v-7H9v7z"/>',
+  // hastane: H
+  hospital: '<path d="M5 3h4v7h6V3h4v18h-4v-7H9v7H5z"/>',
 }
 const stationMarkers = new WeakMap<maplibregl.Map, { key: string; items: { el: HTMLElement; node: number; total: number }[]; markers: maplibregl.Marker[] }>()
 
 function drawStations(m: maplibregl.Map, pb: Playback | null, vs: { kind: string; state: string; id: number }[]) {
-  const key = pb ? JSON.stringify(pb.trace.stations) + pb.trace.vehicles.length : ''
+  const key = pb ? JSON.stringify(pb.trace.stations) + JSON.stringify(pb.trace.hospitals ?? []) + pb.trace.vehicles.length : ''
   let cur = stationMarkers.get(m)
   if (!cur || cur.key !== key) {
     cur?.markers.forEach((mk) => mk.remove())
@@ -342,12 +345,45 @@ function drawStations(m: maplibregl.Map, pb: Playback | null, vs: { kind: string
       cur.items.push({ el, node: st.node, total })
       cur.markers.push(mk)
     }
+    // Hastaneler: ambulans istasyonuyla aynı yerdeyse istasyon simgesine "hastane" eklenir,
+    // değilse ayrı bir H işaretçisi konur.
+    const stationAt = new Map(cur.items.map((it) => [it.node, it.el]))
+    for (const h of pb?.trace.hospitals ?? []) {
+      const title = `${h.name}: hastane, aynı anda ${h.capacity} ambulanstan hasta devralır` +
+        (h.specialties.length ? ` (birimler: ${h.specialties.join(', ')})` : '')
+      const same = stationAt.get(h.node)
+      if (same) {
+        same.classList.add('with-hospital')
+        same.title = `${title}. ${same.title}`
+        const badge = document.createElement('span')
+        badge.className = 'hospital-badge'
+        badge.style.background = HOSPITAL_COLOR
+        badge.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${STATION_ICON.hospital}</svg>`
+        same.querySelector('.station-icon')!.after(badge)
+        continue
+      }
+      const el = document.createElement('div')
+      el.className = 'station-marker hospital-marker'
+      el.innerHTML =
+        `<span class="station-icon" style="background:${HOSPITAL_COLOR}"><svg viewBox="0 0 24 24" aria-hidden="true">${STATION_ICON.hospital}</svg></span>` +
+        `<span class="station-label"><b></b><small>hastane</small></span>`
+      el.querySelector('b')!.textContent = h.name + (h.source ? '' : ' (örnek)')
+      el.title = title
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        el.classList.toggle('show')
+      })
+      cur.markers.push(new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(pb!.coord(h.node)).addTo(m))
+    }
     stationMarkers.set(m, cur)
   }
   if (!pb) return
   const homeOf = new Map(pb.trace.vehicles.map((v) => [v.id, v.home]))
   for (const it of cur.items) {
-    const idle = vs.filter((v) => v.state === 'IDLE' && homeOf.get(v.id) === it.node).length
-    it.el.querySelector('small')!.textContent = `${idle}/${it.total} araç boşta`
+    const mine = vs.filter((v) => homeOf.get(v.id) === it.node)
+    const idle = mine.filter((v) => v.state === 'IDLE').length
+    const patrol = mine.filter((v) => v.state === 'PATROLLING').length
+    it.el.querySelector('small')!.textContent =
+      `${idle}/${it.total} araç boşta` + (patrol ? `, ${patrol} devriyede` : '')
   }
 }

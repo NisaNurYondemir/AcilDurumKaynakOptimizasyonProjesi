@@ -8,7 +8,7 @@ import { Player } from './components/Player'
 import { SimPanel } from './components/SimPanel'
 import { ComparePanel } from './components/ComparePanel'
 import { PerfPanel } from './components/PerfPanel'
-import { KIND_COLOR, KIND_LABEL, policyName, routingLabel, scenarioLabel } from './labels'
+import { KIND_COLOR, KIND_LABEL, policyName, routingLabel, scenarioLabel, HOSPITAL_COLOR } from './labels'
 
 type Tab = 'sim' | 'compare' | 'perf' | 'settings'
 
@@ -267,6 +267,12 @@ export default function App() {
           <span className="dot square" />
           İstasyon
         </span>
+        {!!pb?.trace.hospitals?.length && (
+          <span>
+            <span className="dot square" style={{ background: HOSPITAL_COLOR }} />
+            Hastane
+          </span>
+        )}
         <span>
           <span className="dot" style={{ background: '#ec4647' }} />
           Araç bekleyen

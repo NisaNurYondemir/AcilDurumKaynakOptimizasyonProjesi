@@ -22,7 +22,7 @@ def run_once(g, cfg: ScenarioConfig, policy_name: str, seed: int, log: bool = Fa
     calls = generate_calls(cfg, g, seed)
     # Her koşuya taze kahin: karar süreleri politikalar arasında adil kalsın.
     sim = Simulation(g, cfg, calls, make_policy(policy_name), oracle=TravelTimeOracle(g), log=log,
-                     record=record)
+                     record=record, seed=seed)
     sim.run()
     return sim, collect_metrics(sim, policy_name, seed)
 

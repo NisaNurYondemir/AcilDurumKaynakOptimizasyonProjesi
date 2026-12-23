@@ -1,6 +1,5 @@
 # Arayüz demosu: ambulans, itfaiye ve polisle çok tipli senaryo (sentetik ızgara).
 # Olay tipleri birden çok araç tipi ister; iş, ekibin tamamı varınca başlar.
-# Faz 2'de aynı yapı gerçek OSM istasyonlarıyla kurulacak.
 name: demo_cok_tipli
 seed: 3000
 duration_h: 6
@@ -16,10 +15,10 @@ network:
 stations:
   - name: Merkez 112
     at: [0.5, 0.5]
-    vehicles: {ambulance: 3}
+    vehicles: {ambulance: 5}
   - name: Kuzey 112
     at: [0.2, 0.85]
-    vehicles: {ambulance: 2}
+    vehicles: {ambulance: 3}
   - name: Doğu İtfaiye
     at: [0.85, 0.6]
     vehicles: {fire: 3}
@@ -29,9 +28,11 @@ stations:
   - name: Güney Karakol
     at: [0.6, 0.1]
     vehicles: {police: 3}
+    patrol: {radius_m: 900}
   - name: Kuzey Karakol
     at: [0.7, 0.9]
     vehicles: {police: 2}
+    patrol: {radius_m: 900}
 
 arrivals_per_hour: [8, 10, 12, 12, 10, 8]
 
@@ -42,21 +43,46 @@ incident_types:
     priority_weights: [0.2, 0.3, 0.3, 0.2]
     service_mean_min: 20
     service_sd_min: 6
+    transport_prob: 0.7
+    specialty: kardiyoloji
   - name: trafik_kazasi
     weight: 0.2
     requirements: {ambulance: 1, police: 1}
     priority_weights: [0.1, 0.3, 0.4, 0.2]
     service_mean_min: 25
     service_sd_min: 8
+    transport_prob: 0.6
+    specialty: travma
   - name: yangin
     weight: 0.1
     requirements: {fire: 2, ambulance: 1}
     priority_weights: [0.0, 0.2, 0.4, 0.4]
     service_mean_min: 35
     service_sd_min: 10
+    transport_prob: 0.5
+    specialty: yanik
+    escalation: {prob: 0.3, add: {fire: 1}}   # yangın yayılırsa bir itfaiye daha
   - name: asayis
     weight: 0.2
     requirements: {police: 1}
     priority_weights: [0.3, 0.4, 0.2, 0.1]
     service_mean_min: 15
     service_sd_min: 5
+
+# ---------------------------------------------------------------- gerçekçi davranışlar
+# Ambulans hastayı uygun hastaneye götürür; hastanenin devir kapasitesi doluysa
+# sırada bekler. Polis görev yokken karakol çevresinde devriye gezer.
+# İstasyondaki araç çağrıyı alınca hazırlanma (çıkış) süresi kadar sonra yola çıkar.
+turnout_s: default
+handover_mean_min: 12
+handover_sd_min: 4
+
+hospitals:
+  - name: Merkez Devlet Hastanesi
+    at: [0.45, 0.4]
+    capacity: 2
+    specialties: [travma, kardiyoloji]
+  - name: Kuzey Eğitim ve Araştırma Hastanesi
+    at: [0.3, 0.95]
+    capacity: 3
+    specialties: [travma, yanik, kardiyoloji]

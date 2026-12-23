@@ -1,8 +1,28 @@
 // Python tarafındaki acil_dispatch/sim/trace.py çıktısının tipleri.
 
 export type VehicleKind = 'ambulance' | 'fire' | 'police'
-export type VehicleStateCode = 'IDLE' | 'DISPATCHED' | 'ON_SCENE' | 'RETURNING'
-export type EventKind = 'CALL' | 'ASSIGN' | 'REROUTE' | 'ARRIVE' | 'CLEAR' | 'HOME'
+export type VehicleStateCode =
+  | 'IDLE'
+  | 'DISPATCHED'
+  | 'ON_SCENE'
+  | 'RETURNING'
+  | 'TRANSPORTING'
+  | 'AT_HOSPITAL'
+  | 'PATROLLING'
+export type EventKind =
+  | 'CALL'
+  | 'ASSIGN'
+  | 'REROUTE'
+  | 'ARRIVE'
+  | 'CLEAR'
+  | 'HOME'
+  | 'ESCALATE'
+  | 'PARTIAL'
+  | 'RECALL'
+  | 'TRANSPORT'
+  | 'HOSPITAL'
+  | 'HANDOVER'
+export type TripPurpose = 'scene' | 'hospital' | 'return' | 'patrol'
 
 export interface Network {
   nodes: [number, number][] // [boylam, enlem]
@@ -22,6 +42,19 @@ export interface IncidentRec {
   requirements: Record<string, number>
   assigned: Record<string, number[]>
   arrivals: Record<string, number>
+  transport?: boolean
+  hospital?: number | null
+  hospital_arrival?: number | null
+  escalated?: number | null
+}
+
+export interface HospitalRec {
+  id: number
+  name: string
+  node: number
+  capacity: number
+  specialties: string[]
+  source?: string
 }
 
 export interface Metrics {
@@ -41,6 +74,12 @@ export interface Metrics {
   reroutes: number
   decision_ms_mean: number | null
   shortest_path_searches: number
+  transports?: number
+  call_to_hospital_mean_min?: number | null
+  hospital_wait_mean_min?: number | null
+  escalations?: number
+  patrol_dispatches?: number
+  partial_starts?: number
 }
 
 export interface Trace {
@@ -58,8 +97,10 @@ export interface Trace {
   stations: { name: string; node: number; vehicles: Record<string, number>; source?: string }[]
   vehicles: { id: number; kind: VehicleKind; home: number }[]
   incidents: IncidentRec[]
-  // [araç, olay, düğümler, zamanlar, rota algoritması, hesap ms, genişletilen düğüm, uzunluk m]
-  trips: [number, number | null, number[], number[], string | null, number | null, number | null, number | null][]
+  // [araç, olay, düğümler, zamanlar, rota algoritması, hesap ms, genişletilen düğüm, uzunluk m, amaç]
+  trips: [number, number | null, number[], number[], string | null, number | null, number | null, number | null, TripPurpose?][]
+  hospitals?: HospitalRec[]
+  patrol_vehicles?: number[]
   states: [number, number, VehicleStateCode][]
   events: [number, EventKind, number | null, number | null][]
   metrics: Metrics

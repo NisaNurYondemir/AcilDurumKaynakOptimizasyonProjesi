@@ -145,8 +145,10 @@ export class Playback {
       k = i + 1
     }
     const moving = t < times[last]
-    const remaining = moving && state === 'DISPATCHED' ? this.routeFrom(pos, path, k, partial) : null
-    return { id: vid, kind, state, pos, incident: state === 'DISPATCHED' || state === 'ON_SCENE' ? trip.incident : null, remaining }
+    const showRoute = state === 'DISPATCHED' || state === 'TRANSPORTING'
+    const remaining = moving && showRoute ? this.routeFrom(pos, path, k, partial) : null
+    const onTask = state === 'DISPATCHED' || state === 'ON_SCENE' || state === 'TRANSPORTING' || state === 'AT_HOSPITAL'
+    return { id: vid, kind, state, pos, incident: onTask ? trip.incident : null, remaining }
   }
 
   /** Aracın t anında izlediği (ya da en son izlediği) rotanın algoritması. */

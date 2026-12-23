@@ -90,6 +90,20 @@ v1/             geçen yılın notebook'u ve raporu
 - A* sezgiseli = kuş uçuşu mesafe / ağdaki en yüksek kuş uçuşu hız. Kabul edilebilir ve tutarlıdır,
   bu yüzden A* Dijkstra ile aynı (optimal) sonucu daha az düğüm genişleterek bulur.
 
+### Gerçekçi araç davranışları
+
+- **Çıkış süresi:** istasyonda bekleyen araç yola hemen çıkmaz (ambulans 60 s, itfaiye 90 s, polis 30 s);
+  dönüşteki veya devriyedeki araç zaten yolda olduğu için bu süre eklenmez. Varış tahmini de bunu hesaba katar.
+- **Hastaneye nakil:** olay tipine göre olasılıkla hasta nakledilir. Olaya ilk varan ambulans hastayı taşır; hastane
+  `varış süresi + beklenen devir sırası` en kısa ve gereken birimi (ör. yanık) olan hastanelerden seçilir. Hastanenin
+  aynı anda kaç ambulanstan hasta devralabileceği (`capacity`) sınırlıdır; fazlası sırada bekler.
+- **Polis devriyesi:** boştaki polis aracı istasyonunun çevresinde (`patrol.radius_m`) rastgele noktalar arasında
+  dolaşır ve oradan atanabilir; devriye "meşgul" sayılmaz.
+- **Büyüyen olay:** yangın belli olasılıkla olay yerinde büyür ve ek araç ister.
+- **Eksik ekiple başlama:** ekip `partial_start_min` (20 dk) içinde tamamlanmazsa olay yerindekiler işe başlar, yoldaki
+  ek araçlar geri çağrılır. Bu kural, araçların birbirini bekleyip kilitlendiği (hold-and-wait) durumu önler.
+- Bu davranışlar ayrı bir rastgele sayı akışından çekilir; aynı tohum, eski çağrı dizisini değiştirmeden üretir.
+
 ### Atama politikaları
 
 | Kod | Politika | Fikir |

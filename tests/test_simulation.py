@@ -46,9 +46,7 @@ def test_run_is_deterministic(grid):
     c = cfg()
     _, m1 = run_once(grid, c, "p0", 11)
     _, m2 = run_once(grid, c, "p0", 11)
-    d1, d2 = m1.as_dict(), m2.as_dict()
-    d1.pop("decision_ms_mean"); d2.pop("decision_ms_mean")
-    assert d1 == d2
+    assert m1.comparable() == m2.comparable()
 
 
 @pytest.mark.parametrize("policy", ["p0", "p1"])

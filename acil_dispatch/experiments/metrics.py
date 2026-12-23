@@ -24,9 +24,22 @@ class RunMetrics:
     reroutes: int                   # dönüş yolundan yeniden atama sayısı
     decision_ms_mean: float
     shortest_path_searches: int
+    # Gerçekçi davranışlar (varsayılanlar eski koşularla uyumlu)
+    transports: int = 0                     # hastaneye taşınan hasta
+    call_to_hospital_mean_min: float = math.nan   # çağrı → hastanın hastaneye varışı
+    hospital_wait_mean_min: float = math.nan      # hastanede devir sırası beklemesi
+    escalations: int = 0                    # ekip varınca büyüyen olay
+    patrol_dispatches: int = 0              # devriyeden doğrudan atama
+    partial_starts: int = 0                 # ekip tamamlanmadan işe başlanan olay
 
     def as_dict(self) -> dict:
         return asdict(self)
+
+    def comparable(self) -> dict:
+        """Karşılaştırma için: ölçülen süreler çıkarılmış, NaN → None (NaN != NaN)."""
+        d = self.as_dict()
+        d.pop("decision_ms_mean", None)
+        return {k: (None if isinstance(v, float) and math.isnan(v) else v) for k, v in d.items()}
 
 
 def _pct(xs, q):
@@ -54,6 +67,8 @@ def collect_metrics(sim, policy_name: str, seed: int) -> RunMetrics:
     crit_within = [i for i in critical if i.first_arrival - i.created <= target_s]
     horizon = sim.now if sim.now > 0 else 1.0
     util = _mean([v.busy_time / horizon for v in sim.vehicles.values()])
+    hospitals = list(getattr(sim, "hospitals", {}).values())
+    handovers = sum(h.handovers for h in hospitals)
     return RunMetrics(
         policy=policy_name, seed=seed, calls=len(incs),
         resolved=sum(i.resolved_at is not None for i in incs),
@@ -67,6 +82,14 @@ def collect_metrics(sim, policy_name: str, seed: int) -> RunMetrics:
         reroutes=sim.reroute_count,
         decision_ms_mean=1000.0 * _mean(sim.decision_times),
         shortest_path_searches=sim.oracle.searches,
+        transports=sum(i.hospital_arrival is not None for i in incs),
+        call_to_hospital_mean_min=_mean([i.hospital_arrival - i.created for i in incs
+                                         if i.hospital_arrival is not None]) / 60,
+        hospital_wait_mean_min=(sum(h.wait_total for h in hospitals) / handovers / 60
+                                if handovers else math.nan),
+        escalations=getattr(sim, "escalations", 0),
+        patrol_dispatches=getattr(sim, "patrol_dispatches", 0),
+        partial_starts=getattr(sim, "partial_starts", 0),
     )
 
 
@@ -78,6 +101,8 @@ SUMMARY_FIELDS = [
     ("critical_within_target_pct", "Kritik hedefte (%)"),
     ("queue_wait_mean_min", "Kuyruk bekleme (dk)"),
     ("utilization_pct", "Kullanım (%)"),
+    ("call_to_hospital_mean_min", "Çağrı→hastane (dk)"),
+    ("hospital_wait_mean_min", "Hastanede sıra (dk)"),
     ("decision_ms_mean", "Karar süresi (ms)"),
 ]
 

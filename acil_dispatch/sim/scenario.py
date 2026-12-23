@@ -25,6 +25,9 @@ class CallSpec:
     type_name: str
     priority: int
     service_time: float  # olay yerinde kalış (s)
+    transport: bool = False       # hasta hastaneye taşınacak mı
+    escalate: bool = False        # ekip varınca olay büyüyecek mi
+    handover_time: float = 0.0    # hastanede hasta devri (s)
 
 
 @dataclass
@@ -34,6 +37,23 @@ class StationSpec:
     name: str = ""
     latlon: tuple | None = None   # (enlem, boylam): gerçek ağda konum (``at`` yerine)
     source: str = ""              # gerçek tesisse kaynağı ("osm:node/123"); boşsa örnek konum
+    # Polis devriyesi: görev yokken istasyon çevresinde bu yarıçapta dolaşır.
+    patrol_radius_m: float | None = None
+
+
+@dataclass
+class HospitalSpec:
+    name: str
+    at: tuple | None = None
+    latlon: tuple | None = None
+    capacity: int = 2
+    specialties: tuple = ()
+    source: str = ""          # ör. "osm:way/123"; boşsa örnek konum
+
+
+# Araç tipine göre çıkış (hazırlanma) süresi: istasyonda bekleyen araç
+# çağrıyı alınca bu kadar sonra yola çıkar. Yoldaki/devriyedeki araçta yok.
+DEFAULT_TURNOUT_S = {VehicleKind.AMBULANCE: 60.0, VehicleKind.FIRE: 90.0, VehicleKind.POLICE: 30.0}
 
 
 @dataclass
@@ -47,6 +67,10 @@ class ScenarioConfig:
     target_response_min: float = 8.0
     seed: int = 0
     extra: dict = field(default_factory=dict)
+    hospitals: list[HospitalSpec] = field(default_factory=list)
+    turnout_s: dict = field(default_factory=dict)       # {VehicleKind: s}; boşsa 0
+    handover_mean_min: float = 15.0
+    handover_sd_min: float = 5.0
 
     @property
     def duration_s(self) -> float:
@@ -65,9 +89,24 @@ class ScenarioConfig:
             StationSpec(at=tuple(s["at"]) if "at" in s else None, name=s.get("name", ""),
                         latlon=tuple(s["latlon"]) if "latlon" in s else None,
                         source=str(s.get("source", "")),
-                        vehicles={VehicleKind(k): int(v) for k, v in s["vehicles"].items()})
+                        vehicles={VehicleKind(k): int(v) for k, v in s["vehicles"].items()},
+                        patrol_radius_m=(float(s["patrol"]["radius_m"]) if s.get("patrol") else None))
             for s in raw["stations"]
         ]
+        hospitals = [
+            HospitalSpec(name=h.get("name", f"Hastane {i + 1}"),
+                         at=tuple(h["at"]) if "at" in h else None,
+                         latlon=tuple(h["latlon"]) if "latlon" in h else None,
+                         capacity=int(h.get("capacity", 2)),
+                         specialties=tuple(h.get("specialties", ())),
+                         source=str(h.get("source", "") or ""))
+            for i, h in enumerate(raw.get("hospitals", []) or [])
+        ]
+        turnout = raw.get("turnout_s")
+        if turnout == "default":
+            turnout = dict(DEFAULT_TURNOUT_S)
+        else:
+            turnout = {VehicleKind(k): float(v) for k, v in (turnout or {}).items()}
         types = [
             IncidentType(
                 name=t["name"],
@@ -76,11 +115,17 @@ class ScenarioConfig:
                 weight=float(t.get("weight", 1.0)),
                 service_mean_min=float(t.get("service_mean_min", 20.0)),
                 service_sd_min=float(t.get("service_sd_min", 8.0)),
+                transport_prob=float(t.get("transport_prob", 0.0)),
+                specialty=t.get("specialty"),
+                escalation_prob=float((t.get("escalation") or {}).get("prob", 0.0)),
+                escalation_add=tuple((VehicleKind(k), int(v)) for k, v in
+                                     ((t.get("escalation") or {}).get("add") or {}).items()),
             )
             for t in raw["incident_types"]
         ]
         known = {"name", "duration_h", "network", "stations", "incident_types",
-                 "arrivals_per_hour", "target_response_min", "seed"}
+                 "arrivals_per_hour", "target_response_min", "seed", "hospitals", "turnout_s",
+                 "handover_mean_min", "handover_sd_min"}
         return cls(
             name=raw["name"], duration_h=float(raw["duration_h"]), network=raw["network"],
             stations=stations, incident_types=types,
@@ -88,6 +133,9 @@ class ScenarioConfig:
             target_response_min=float(raw.get("target_response_min", 8.0)),
             seed=int(raw.get("seed", 0)),
             extra={k: v for k, v in raw.items() if k not in known},
+            hospitals=hospitals, turnout_s=turnout,
+            handover_mean_min=float(raw.get("handover_mean_min", 15.0)),
+            handover_sd_min=float(raw.get("handover_sd_min", 5.0)),
         )
 
 
@@ -121,7 +169,7 @@ def _bbox(g: nx.DiGraph):
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def place_stations(g: nx.DiGraph, stations: list[StationSpec]) -> list[tuple[int, StationSpec]]:
+def place_stations(g: nx.DiGraph, stations: list) -> list[tuple[int, object]]:
     """Göreli konumları en yakın yol düğümüne oturtur."""
     x0, y0, x1, y1 = _bbox(g)
     out = []
@@ -157,6 +205,7 @@ def generate_calls(cfg: ScenarioConfig, g: nx.DiGraph, seed: int) -> list[CallSp
     adayları üretilir, t anındaki aday λ(t)/λ_max olasılıkla kabul edilir.
     """
     rng = random.Random(seed)
+    extra = random.Random(f"{seed}-davranis")
     nodes = sorted(g.nodes)
     types = cfg.incident_types
     type_weights = [t.weight for t in types]
@@ -175,6 +224,13 @@ def generate_calls(cfg: ScenarioConfig, g: nx.DiGraph, seed: int) -> list[CallSp
         itype = rng.choices(types, weights=type_weights)[0]
         priority = rng.choices([1, 2, 3, 4], weights=itype.priority_weights)[0]
         service = 60.0 * _lognormal(rng, itype.service_mean_min, itype.service_sd_min)
-        calls.append(CallSpec(time=t, node=rng.choice(nodes), type_name=itype.name,
-                              priority=priority, service_time=service))
+        node = rng.choice(nodes)
+        # Nakil, büyüme ve devir süresi ayrı bir rastgele akıştan çekilir: eski
+        # senaryolardaki çağrı dizisi (zaman, yer, tip, öncelik) aynen kalır.
+        transport = itype.transport_prob > 0 and extra.random() < itype.transport_prob
+        escalate = itype.escalation_prob > 0 and extra.random() < itype.escalation_prob
+        handover = 60.0 * _lognormal(extra, cfg.handover_mean_min, cfg.handover_sd_min) if transport else 0.0
+        calls.append(CallSpec(time=t, node=node, type_name=itype.name,
+                              priority=priority, service_time=service, transport=transport,
+                              escalate=escalate, handover_time=handover))
     return calls
