@@ -107,7 +107,17 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
     m.touchZoomRotate.disableRotation()
     if (!compact) m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
     map.current = m
+    // Kullanıcı haritayı oynatmadıkça, kutu boyu değişince (mobilde panel yüklenince) ağa yeniden sığdır.
+    let touched = false
+    const markTouched = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) touched = true
+    }
+    m.on('dragstart', markTouched)
+    m.on('zoomstart', markTouched)
     m.on('load', () => {
+      // Konteyner kurulumda henüz boyutlanmamış olabilir (mobil): ağa yeniden sığdır.
+      m.resize()
+      m.fitBounds(bounds(net), { padding: compact ? 12 : 32, animate: false })
       const road = dark ? '#5a5a5a' : '#c9c6bd'
       m.addSource('roads', { type: 'geojson', data: roadsFC(net) })
       m.addLayer({
@@ -120,24 +130,13 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
           : { 'line-color': road, 'line-width': ['case', ['==', ['get', 'main'], 1], 3, 1.5] },
         layout: { 'line-cap': 'round' },
       })
-      for (const id of ['routes', 'stations', 'incidents', 'vehicles', 'pick']) m.addSource(id, { type: 'geojson', data: empty })
+      for (const id of ['routes', 'incidents', 'vehicles', 'pick']) m.addSource(id, { type: 'geojson', data: empty })
       const surface = dark ? '#191919' : '#ffffff'
       m.addLayer({
         id: 'routes',
         type: 'line',
         source: 'routes',
         paint: { 'line-color': kindColorExpr, 'line-width': 2, 'line-opacity': 0.8, 'line-dasharray': [2, 1.5] },
-      })
-      m.addLayer({
-        id: 'stations',
-        type: 'circle',
-        source: 'stations',
-        paint: {
-          'circle-radius': compact ? 6 : 9,
-          'circle-color': surface,
-          'circle-stroke-color': kindColorExpr,
-          'circle-stroke-width': 3,
-        },
       })
       m.addLayer({
         id: 'incidents-halo',
@@ -220,7 +219,10 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
       const hit = m.getLayer('incidents') ? m.queryRenderedFeatures(e.point, { layers: ['incidents', 'vehicles'] }) : []
       m.getCanvas().style.cursor = hit.length ? 'pointer' : latest.current.onPick ? 'crosshair' : ''
     })
-    const ro = new ResizeObserver(() => m.resize())
+    const ro = new ResizeObserver(() => {
+      m.resize()
+      if (!touched) m.fitBounds(bounds(net), { padding: compact ? 12 : 32, animate: false })
+    })
     ro.observe(el.current!)
     return () => {
       ro.disconnect()
@@ -251,7 +253,8 @@ function drawPick(m: maplibregl.Map, pick: [number, number] | null) {
 function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
   const set = (id: string, data: FC) => (m.getSource(id) as GeoJSONSource | undefined)?.setData(data)
   if (!pb) {
-    for (const id of ['routes', 'stations', 'incidents', 'vehicles']) set(id, empty)
+    for (const id of ['routes', 'incidents', 'vehicles']) set(id, empty)
+    drawStations(m, null, [])
     return
   }
   const vs = pb.vehicles(t)
@@ -292,15 +295,49 @@ function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
         geometry: { type: 'Point', coordinates: pb.coord(i.rec.node) },
       })),
   })
-  set('stations', {
-    type: 'FeatureCollection',
-    features: pb.trace.stations.map((s) => {
-      const kinds = Object.keys(s.vehicles)
-      return {
-        type: 'Feature',
-        properties: { name: s.name, kind: kinds.length === 1 ? kinds[0] : 'mixed' },
-        geometry: { type: 'Point', coordinates: pb.coord(s.node) },
-      }
-    }),
-  })
+  drawStations(m, pb, vs)
+}
+
+// İstasyonlar HTML işaretçisi: tipine göre simge, adı ve boştaki araç sayısı her zaman görünür.
+const STATION_ICON: Record<string, string> = {
+  // 112: haç
+  ambulance: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+  // itfaiye: alev
+  fire: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z"/>',
+  // polis: kalkan
+  police: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',
+  mixed: '<path d="M3 21V9l9-6 9 6v12h-6v-7H9v7z"/>',
+}
+const stationMarkers = new WeakMap<maplibregl.Map, { key: string; items: { el: HTMLElement; node: number; total: number }[]; markers: maplibregl.Marker[] }>()
+
+function drawStations(m: maplibregl.Map, pb: Playback | null, vs: { kind: string; state: string; id: number }[]) {
+  const key = pb ? JSON.stringify(pb.trace.stations) + pb.trace.vehicles.length : ''
+  let cur = stationMarkers.get(m)
+  if (!cur || cur.key !== key) {
+    cur?.markers.forEach((mk) => mk.remove())
+    cur = { key, items: [], markers: [] }
+    for (const st of pb?.trace.stations ?? []) {
+      const kinds = Object.keys(st.vehicles)
+      const kind = kinds.length === 1 ? kinds[0] : 'mixed'
+      const color = kind === 'mixed' ? '#444' : KIND_COLOR[kind as keyof typeof KIND_COLOR]
+      const total = Object.values(st.vehicles).reduce((a, b) => a + b, 0)
+      const el = document.createElement('div')
+      el.className = 'station-marker'
+      el.innerHTML =
+        `<span class="station-icon" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${STATION_ICON[kind]}</svg></span>` +
+        `<span class="station-label"><b></b><small></small></span>`
+      el.querySelector('b')!.textContent = st.name || 'İstasyon'
+      el.title = `${st.name} (örnek konum): ` + kinds.map((k) => `${st.vehicles[k]} ${KIND_LABEL[k as keyof typeof KIND_LABEL].toLowerCase()}`).join(', ')
+      const mk = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(pb!.coord(st.node)).addTo(m)
+      cur.items.push({ el, node: st.node, total })
+      cur.markers.push(mk)
+    }
+    stationMarkers.set(m, cur)
+  }
+  if (!pb) return
+  const homeOf = new Map(pb.trace.vehicles.map((v) => [v.id, v.home]))
+  for (const it of cur.items) {
+    const idle = vs.filter((v) => v.state === 'IDLE' && homeOf.get(v.id) === it.node).length
+    it.el.querySelector('small')!.textContent = `${idle}/${it.total} araç boşta`
+  }
 }
