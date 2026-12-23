@@ -19,6 +19,9 @@ export const STATE_LABEL: Record<VehicleStateCode, string> = {
   DISPATCHED: 'Yolda',
   ON_SCENE: 'Olay yerinde',
   RETURNING: 'Dönüyor',
+  TRANSPORTING: 'Hastaneye nakil',
+  AT_HOSPITAL: 'Hastanede (hasta devri)',
+  PATROLLING: 'Devriyede',
 }
 
 export const INCIDENT_STATUS_LABEL: Record<IncidentStatus, string> = {
@@ -44,6 +47,12 @@ export const EVENT_LABEL: Record<EventKind, string> = {
   ARRIVE: 'Varış',
   CLEAR: 'Olay kapandı',
   HOME: 'İstasyona döndü',
+  ESCALATE: 'Olay büyüdü, ek araç',
+  PARTIAL: 'Eksik ekiple işe başlandı',
+  RECALL: 'Araç geri çağrıldı',
+  TRANSPORT: 'Hastaneye nakil',
+  HOSPITAL: 'Hastaneye vardı',
+  HANDOVER: 'Hasta devredildi',
 }
 
 // Politika renkleri: kategorik palet sırası (varlığa sabit, sıraya değil).
@@ -52,6 +61,8 @@ export function policyColor(id: string): string {
   const n = parseInt(id.replace(/\D/g, ''), 10)
   return POLICY_COLORS[(Number.isFinite(n) ? n : 0) % POLICY_COLORS.length]
 }
+
+export const HOSPITAL_COLOR = '#c2255c'
 
 export const POLICY_NAME: Record<string, string> = {
   p0: 'P0 Açgözlü',

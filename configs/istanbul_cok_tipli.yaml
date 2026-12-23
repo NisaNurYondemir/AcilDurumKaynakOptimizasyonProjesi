@@ -4,6 +4,8 @@
 # (data/networks/istanbul_2km_tesisler.json). OSM'de bu alanda 112 istasyonu
 # kaydı yok; ambulanslar alandaki iki hastaneden çıkar. v1'in 1 km'lik tek
 # merkezli senaryosu istanbul_v1.yaml'da olduğu gibi duruyor.
+# Gerçekçi davranışlar: ambulans hastayı hastaneye götürür, polis devriye gezer,
+# itfaiye istasyonuna döner, yangın büyüyüp ek itfaiye isteyebilir.
 name: istanbul_cok_tipli
 seed: 3000
 duration_h: 3
@@ -17,11 +19,11 @@ stations:
   - name: İstanbul Esnaf Hastanesi
     latlon: [41.0140992, 28.9622849]
     source: osm:way/110311563
-    vehicles: {ambulance: 3}
+    vehicles: {ambulance: 4}
   - name: Özel Avusturya Sen Jorj Hastanesi
     latlon: [41.0242924, 28.9743145]
     source: osm:node/8138461845
-    vehicles: {ambulance: 3}
+    vehicles: {ambulance: 4}
   - name: Eminönü İtfaiye İstasyonu
     latlon: [41.0094532, 28.9762652]
     source: osm:way/1389263767
@@ -34,31 +36,48 @@ stations:
     latlon: [41.0112742, 28.9775828]
     source: osm:way/1385109873
     vehicles: {police: 1}
+    patrol: {radius_m: 600}
   - name: Sirkeci Polis Merkezi
     latlon: [41.0147427, 28.9792636]
     source: osm:node/5108828670
     vehicles: {police: 1}
+    patrol: {radius_m: 600}
   - name: Kumkapı Polis Merkezi
     latlon: [41.0049527, 28.9694346]
     source: osm:way/1592579552
     vehicles: {police: 1}
+    patrol: {radius_m: 600}
   - name: Beyazıt Polis Merkezi Amirliği
     latlon: [41.0104951, 28.9620796]
     source: osm:node/5112732261
     vehicles: {police: 1}
+    patrol: {radius_m: 600}
   - name: Karaköy Polis Merkezi
     latlon: [41.0245386, 28.9798344]
     source: osm:way/312541867
     vehicles: {police: 1}
+    patrol: {radius_m: 600}
 
-# Hasta nakli için hedef hastaneler (motor bunu ileride kullanacak).
+# Hasta nakli: ambulans hastayı bu hastanelerden birine götürür. Hastane,
+# sürüş süresi ile devir sırasının beklenen süresinin toplamına göre seçilir.
+# capacity: aynı anda hasta devralınabilen ambulans sayısı (örnek değer; OSM'de
+# bu bilgi ve uzmanlık birimleri yok, bu yüzden iki hastane de her vakayı kabul eder).
 hospitals:
   - name: İstanbul Esnaf Hastanesi
     latlon: [41.0140992, 28.9622849]
     source: osm:way/110311563
+    capacity: 2
   - name: Özel Avusturya Sen Jorj Hastanesi
     latlon: [41.0242924, 28.9743145]
     source: osm:node/8138461845
+    capacity: 2
+
+# İstasyondaki araç çağrıyı alınca hazırlanma süresi kadar sonra yola çıkar
+# (ambulans 60 s, itfaiye 90 s, polis 30 s). Devriyedeki polis hemen yönelir.
+turnout_s: default
+# Hastanede hasta devri (dakika, lognormal).
+handover_mean_min: 12
+handover_sd_min: 4
 
 arrivals_per_hour: 12
 
@@ -69,18 +88,22 @@ incident_types:
     priority_weights: [0.2, 0.3, 0.3, 0.2]
     service_mean_min: 20
     service_sd_min: 6
+    transport_prob: 0.7          # hastaların %70'i hastaneye taşınır
   - name: trafik_kazasi
     weight: 0.2
     requirements: {ambulance: 1, police: 1}
     priority_weights: [0.1, 0.3, 0.4, 0.2]
     service_mean_min: 25
     service_sd_min: 8
+    transport_prob: 0.6
   - name: yangin
     weight: 0.1
     requirements: {fire: 2, ambulance: 1}
     priority_weights: [0.0, 0.2, 0.4, 0.4]
     service_mean_min: 35
     service_sd_min: 10
+    transport_prob: 0.5
+    escalation: {prob: 0.3, add: {fire: 1}}   # yangın yayılırsa bir itfaiye daha istenir
   - name: asayis
     weight: 0.2
     requirements: {police: 1}
