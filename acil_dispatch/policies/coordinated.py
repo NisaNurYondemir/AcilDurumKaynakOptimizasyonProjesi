@@ -17,6 +17,7 @@ ILP formülasyonu
          Σ_v x[v,s] + y[s] = 1                 her slot ya dolar ya boş kalır
          Σ_s x[v,s] ≤ 1                        her araç en fazla bir slota
          T_i ≥ ETA[v,s]·x[v,s]   (s ∈ i)       T_i = olaya son varan aracın süresi
+         T_i ≥ F_i                             olaya önceden gönderilmiş, yoldaki araçların varışı
          x[v,s] = 0   tip uyumsuzsa
 
 ``max`` içeren amaç doğrusal değildir; T_i yardımcı değişkeni ve üçüncü
@@ -72,7 +73,7 @@ def objective(prob: AssignmentProblem, pairs: list[tuple[int, int]], lam: float 
     for iid, js in by_inc.items():
         w = prob.slots[js[0]].weight
         etas = [prob.eta[served[j]][j] for j in js if j in served]
-        total += w * (max(etas) if etas else 0.0)
+        total += w * max(etas + [prob.floor.get(iid, 0.0)])
         total += sum(lam * w * prob.eta[served[j]][j] for j in js if j in served)
         total += sum(prob.unserved_cost(j) for j in js if j not in served)
     return total
@@ -128,7 +129,7 @@ class CoordinatedSolver:
                     etas.append(e)
                     cost += self.lam * inc.weight * e
                 cost += (len(js) - len(combo)) * inc.weight * prob.penalty_s
-            cost += inc.weight * (max(etas) if etas else 0.0)
+            cost += inc.weight * max(etas + [prob.floor.get(inc.id, 0.0)])
             out.append((cost, pairs))
         out.sort(key=lambda x: x[0])
         return out

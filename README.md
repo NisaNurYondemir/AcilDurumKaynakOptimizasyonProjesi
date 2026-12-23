@@ -15,8 +15,13 @@ olay güdümlü bir simülasyon ve atama algoritmaları karşılaştırma çalı
 | 1 | Paket altyapısı, süre tabanlı yol ağı, kendi Dijkstra/A*, tohumlu motor, P0/P1, testler | Tamam |
 | 2 | Ambulans, itfaiye, polis; OSM'den istasyon/hastane/karakol; hastane nakli, devriye | Tamam |
 | 3 | P2 Hungarian, P3 min-cost flow, P4 ILP (koordinasyonlu atama) | Tamam |
-| 4 | Konumlandırma (MCLP), senaryolar, istatistiksel karşılaştırma | |
-| 5 | Harita animasyonu, rapor | Arayüz hazır, rapor sırada |
+| 4 | Trafik, yol kapatma, senaryolar, istatistiksel karşılaştırma | Tamam |
+| 5 | Harita animasyonu, deney raporu | Tamam: [deney raporu](docs/deney/RAPOR.md) |
+| 6 | Konumlandırma (MCLP), yoldaki aracı yeniden yönlendirme | Sırada |
+
+**Deney raporu:** [docs/deney/RAPOR.md](docs/deney/RAPOR.md). 1000 eşleştirilmiş simülasyon koşusu:
+yoğun yükte toplu optimal atama (P2) kritik çağrıların hedefte karşılanmasını %33'ten %60'a çıkarıyor;
+koordinasyonlu ILP'nin (P4) P2'ye ek katkısı ise ölçülemeyecek kadar küçük ve raporda nedeni gösteriliyor.
 
 ## Kurulum
 
@@ -124,11 +129,15 @@ v1/             geçen yılın notebook'u ve raporu
 | P1 | Öncelikli en yakın araç | Önce yüksek öncelikli olaylar; slot başına en yakın araç |
 | P2 | Hungarian | Bekleyen tüm olayların eksik slotları ile uygun araçlar tek seferde eşleşir; amaç öncelik ağırlıklı toplam varış süresi (kendi O(n³) en kısa artıran yol uygulaması) |
 | P3 | Min-cost flow | Aynı problem bir akış ağı olarak: kaynak → araç → olay tipi slotu → hedef; ardışık en kısa yollar ve potansiyelli Dijkstra |
-| P4 | Koordinasyonlu ILP | Ekibin *tamamlanma* süresi (olaya son varan araç) en aza indirilir; probleme özel dal-sınır çözücü, başlangıç çözümü P2 |
+| P4 | Koordinasyonlu ILP | Ekibin *tamamlanma* süresi (olaya son varan araç, önceden gönderilmiş yoldaki araçlar dahil) en aza indirilir; probleme özel dal-sınır çözücü, başlangıç çözümü P2 |
 
 P2 ve P3 aynı optimumu bulmalı; testlerde ikisi de kaba kuvvetle, P4 ise kaba kuvvet ve SciPy `milp` (HiGHS) ile
 doğrulanır. Hiçbiri dış çözücüye ihtiyaç duymaz, bu yüzden hepsi tarayıcıdaki (Pyodide) demoda da çalışır.
 Atanamayan slot için büyük bir ceza (3600 s) vardır; öncelik ağırlıkları düşük/orta/yüksek/kritik = 1/2/4/8.
+
+Varsayılan olarak her değişiklikte (yeni çağrı, boşalan araç) hemen karar verilir. Yapılandırmada
+`decision_interval_s: 60` gibi bir **karar penceresi** verilirse kararlar biriktirilip toplu verilir
+(deney raporunda incelendi: çekişmeyi artırıyor ama bekletmenin maliyeti kazancı aşıyor).
 
 ### v1'e göre düzeltmeler
 

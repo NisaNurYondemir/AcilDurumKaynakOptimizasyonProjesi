@@ -50,6 +50,9 @@ class AssignmentProblem:
     eta: list[list[float]]              # eta[i][j]: araç i → slot j olayı (s); tip uymuyorsa inf
     penalty_s: float = UNSERVED_PENALTY_S
     incidents: dict = field(default_factory=dict)   # olay id → Incident
+    # Olaya daha önce gönderilmiş, henüz varmamış araçların en geç varışına kalan süre (s).
+    # P4 için: ekip en erken bu anda tamamlanabilir; olmayan olay için 0.
+    floor: dict = field(default_factory=dict)
 
     def cost(self, i: int, j: int) -> float:
         e = self.eta[i][j]
@@ -91,4 +94,11 @@ def build_problem(sim, penalty_s: float = UNSERVED_PENALTY_S) -> AssignmentProbl
                 cache[key] = sim.eta(v, node[s.incident_id])
             row.append(cache[key])
         eta.append(row)
-    return AssignmentProblem(vehicles, slots, eta, penalty_s, {i.id: i for i in incidents})
+    floor = {}
+    for inc in incidents:
+        rem = [sim.vehicles[vid].trip.end_time - sim.now
+               for ids in inc.assigned.values() for vid in ids
+               if sim.vehicles[vid].state.name == "DISPATCHED" and sim.vehicles[vid].trip is not None]
+        if rem:
+            floor[inc.id] = max(0.0, max(rem))
+    return AssignmentProblem(vehicles, slots, eta, penalty_s, {i.id: i for i in incidents}, floor)

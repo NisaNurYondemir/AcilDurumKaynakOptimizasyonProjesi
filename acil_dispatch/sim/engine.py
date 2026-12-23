@@ -104,6 +104,9 @@ class Simulation:
         self.closed: dict[tuple, dict] = {}      # kapalı kenar → özgün kenar verisi
         self.closure_log: list[list] = []        # [u, v, başlangıç, bitiş|None, ad]
         self.closure_reroutes = 0
+        # 0: her değişiklikte hemen karar (varsayılan); > 0: karar penceresi (s).
+        self.decision_interval = float(cfg.extra.get("decision_interval_s", 0) or 0)
+        self._decide_pending = False
         self.now = 0.0
         self.end_time = cfg.duration_s + horizon_extra_h * 3600.0
         self.types = {t.name: t for t in cfg.incident_types}
@@ -481,14 +484,26 @@ class Simulation:
                 v.busy_time += self.now - v._busy_since
                 v._busy_since = None
 
-    def _dispatch(self) -> None:
+    def _dispatch(self, force: bool = False) -> None:
         if not self.open_incidents() or not self.assignable_vehicles():
+            return
+        if self.decision_interval > 0 and not force:
+            # Toplu karar: ilk tetiklemeden ``decision_interval_s`` sonra, o ana kadar
+            # biriken bütün olaylar ve boşalan araçlar için tek karar.
+            if not self._decide_pending:
+                self._decide_pending = True
+                self._push(self.now + self.decision_interval, "DECIDE")
             return
         t0 = time.perf_counter()
         decisions = self.policy.decide(self)
         self.decision_times.append(time.perf_counter() - t0)
         for vid, iid in decisions:
             self._assign(self.vehicles[vid], self.incidents[iid])
+
+    def _on_decide(self) -> bool:
+        self._decide_pending = False
+        self._dispatch(force=True)
+        return False
 
     def _assign(self, v: Vehicle, inc: Incident) -> None:
         if not v.state.assignable:
