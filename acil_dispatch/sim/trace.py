@@ -88,6 +88,15 @@ def network_geometry(g: nx.DiGraph) -> dict:
     }
 
 
+def _traffic_hours(sim) -> list | None:
+    """Saatlik [ana cadde, ara sokak] hız çarpanları (trafik yoksa None)."""
+    t = getattr(sim, "traffic", None)
+    if t is None:
+        return None
+    hours = int(math.ceil(max(sim.now, sim.cfg.duration_s) / 3600.0)) or 1
+    return [list(t.factors(h * 3600.0)) for h in range(hours)]
+
+
 def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
                 include_network: bool = True) -> dict:
     """Bir ``Simulation`` koşusunu JSON'a hazır sözlüğe çevirir.
@@ -139,6 +148,10 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
                        "specialties": list(h.specialties),
                        "source": (sim.cfg.hospitals[h.id - 1].source if h.id - 1 < len(sim.cfg.hospitals) else "")}
                       for h in getattr(sim, "hospitals", {}).values()],
+        # Yol kapatmaları: [u, v (düğüm indeksi), başlangıç, bitiş veya null, ad]
+        "closures": [[index[u], index[v], _r(t0), _r(t1), name]
+                     for u, v, t0, t1, name in getattr(sim, "closure_log", [])],
+        "traffic": _traffic_hours(sim),
         # Devriye alanı olan araçlar (polis): oynatıcı "Devriyede" durumunu gösterir.
         "patrol_vehicles": sorted(getattr(sim, "_patrol_nodes", {})),
         # Her yolculuk: [araç id, olay id veya null, [düğüm indeksleri], [zamanlar],

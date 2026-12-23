@@ -89,6 +89,7 @@ class Vehicle:
     incident_id: int | None = None
     busy_time: float = 0.0         # kullanım oranı için: görevde geçen süre
     _busy_since: float | None = None
+    _trip_end: tuple | None = None   # (olay türü, amaç, veri): yolculuk bitince ne olacak
 
     def position(self, now: float) -> tuple[int, float]:
         """(rota başlangıç düğümü, o düğümde olunacak zaman)."""
