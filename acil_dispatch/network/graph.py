@@ -27,13 +27,17 @@ def _to_simple_digraph(multi: nx.MultiDiGraph) -> nx.DiGraph:
     """osmnx MultiDiGraph'ını, paralel kenarlardan en hızlısını tutarak DiGraph'a çevirir."""
     g = nx.DiGraph()
     for n, d in multi.nodes(data=True):
-        g.add_node(n, x=float(d["x"]), y=float(d["y"]))
+        attrs = {"x": float(d["x"]), "y": float(d["y"])}
+        if "lat" in d:
+            attrs.update(lat=float(d["lat"]), lon=float(d["lon"]))
+        g.add_node(n, **attrs)
     for u, v, d in multi.edges(data=True):
         tt = float(d["travel_time"])
         if not g.has_edge(u, v) or g[u][v]["travel_time"] > tt:
             g.add_edge(u, v, length=float(d["length"]), travel_time=tt,
                        highway=str(d.get("highway", "")))
     g.graph["crs"] = multi.graph.get("crs")
+    g.graph["source"] = "OpenStreetMap"
     return g
 
 
@@ -53,6 +57,9 @@ def load_osm_graph(center: tuple[float, float], dist_m: float = 3000,
     multi = ox.graph_from_point(center, dist=dist_m, network_type="drive", simplify=True)
     multi = ox.add_edge_speeds(multi, hwy_speeds=DEFAULT_SPEEDS_KMH)
     multi = ox.add_edge_travel_times(multi)
+    # Projeksiyondan önce enlem/boylamı sakla: harita ve elle çağrı için.
+    for _, d in multi.nodes(data=True):
+        d["lat"], d["lon"] = float(d["y"]), float(d["x"])
     multi = ox.project_graph(multi)
     # En büyük güçlü bağlantılı bileşen: her düğümden her düğüme yol olsun.
     multi = ox.truncate.largest_component(multi, strongly=True)
@@ -147,3 +154,68 @@ def load_graph(path: str | Path) -> nx.DiGraph:
     g = nx.DiGraph(g)
     g.graph["max_speed_mps"] = _max_speed(g)
     return g
+
+
+# ------------------------------------------------------------------ JSON ağ
+# Tarayıcıdaki Python (Pyodide) ve sunucu aynı ağ dosyasını kullanır. JSON
+# biçimi graphml'den küçüktür ve okumak için pyproj/osmnx gerekmez: her
+# düğüm hem projeksiyonlu (x, y, metre) hem de enlem/boylam taşır.
+
+def graph_to_json(g: nx.DiGraph) -> dict:
+    nodes = sorted(g.nodes)
+    return {
+        "crs": str(g.graph.get("crs")) if g.graph.get("crs") is not None else None,
+        "source": g.graph.get("source", ""),
+        "nodes": [[n, round(g.nodes[n]["x"], 2), round(g.nodes[n]["y"], 2),
+                   round(g.nodes[n].get("lat", math.nan), 7), round(g.nodes[n].get("lon", math.nan), 7)]
+                  for n in nodes],
+        "edges": [[u, v, round(d["length"], 2), round(d["travel_time"], 3), d.get("highway", "")]
+                  for u, v, d in g.edges(data=True)],
+    }
+
+
+def graph_from_json(data: dict) -> nx.DiGraph:
+    g = nx.DiGraph()
+    for n, x, y, lat, lon in data["nodes"]:
+        attrs = {"x": float(x), "y": float(y)}
+        if lat is not None and lon is not None and not (math.isnan(lat) or math.isnan(lon)):
+            attrs.update(lat=float(lat), lon=float(lon))
+        g.add_node(n, **attrs)
+    for u, v, length, tt, hw in data["edges"]:
+        g.add_edge(u, v, length=float(length), travel_time=float(tt), highway=hw)
+    g.graph["crs"] = data.get("crs")
+    g.graph["source"] = data.get("source", "")
+    g.graph["max_speed_mps"] = _max_speed(g)
+    return g
+
+
+def save_graph_json(g: nx.DiGraph, path: str | Path) -> None:
+    import json
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(graph_to_json(g), separators=(",", ":")), encoding="utf-8")
+
+
+def load_graph_json(path: str | Path) -> nx.DiGraph:
+    import json
+    return graph_from_json(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def has_latlon(g: nx.DiGraph) -> bool:
+    return all("lat" in d and "lon" in d for _, d in g.nodes(data=True))
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6_371_000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def nearest_node_latlon(g: nx.DiGraph, lat: float, lon: float) -> tuple[int, float]:
+    """Enlem/boylama en yakın düğüm ve ona olan kuş uçuşu mesafe (m)."""
+    best = min(g.nodes, key=lambda n: (g.nodes[n]["lat"] - lat) ** 2
+               + ((g.nodes[n]["lon"] - lon) * math.cos(math.radians(lat))) ** 2)
+    d = g.nodes[best]
+    return best, haversine_m(lat, lon, d["lat"], d["lon"])
