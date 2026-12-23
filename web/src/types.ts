@@ -55,7 +55,7 @@ export interface Trace {
     target_response_min: number
     synthetic_network: boolean
   }
-  stations: { name: string; node: number; vehicles: Record<string, number> }[]
+  stations: { name: string; node: number; vehicles: Record<string, number>; source?: string }[]
   vehicles: { id: number; kind: VehicleKind; home: number }[]
   incidents: IncidentRec[]
   // [araç, olay, düğümler, zamanlar, rota algoritması, hesap ms, genişletilen düğüm, uzunluk m]
@@ -74,7 +74,7 @@ export interface ScenarioInfo {
   target_response_min: number
   network_kind: string
   available: boolean
-  stations: { name: string; vehicles: Record<string, number> }[]
+  stations: { name: string; vehicles: Record<string, number>; source?: string }[]
   incident_types: { name: string; requirements: Record<string, number> }[]
   trace_seeds?: number[]
   compare_seeds?: number

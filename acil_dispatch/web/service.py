@@ -61,7 +61,7 @@ def list_scenarios(config_dir: Path = CONFIG_DIR) -> list[dict]:
             "target_response_min": raw.get("target_response_min", 8),
             "network_kind": raw.get("network", {}).get("kind", "grid"),
             "available": _available(raw),
-            "stations": [{"name": s.get("name", ""), "vehicles": s["vehicles"]}
+            "stations": [{"name": s.get("name", ""), "vehicles": s["vehicles"], "source": s.get("source", "")}
                          for s in raw["stations"]],
             "incident_types": [{"name": t["name"], "requirements": t["requirements"]}
                                for t in raw["incident_types"]],

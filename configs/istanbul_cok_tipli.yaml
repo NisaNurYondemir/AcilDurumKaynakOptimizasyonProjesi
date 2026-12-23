@@ -1,6 +1,9 @@
 # v2: v1 ile aynı İstanbul ağı üzerinde ambulans, itfaiye ve polis.
 # Olay tipi birden çok araç tipi ister; iş, ekibin tamamı varınca başlar.
-# İstasyon konumları şimdilik örnek; gerçek 112, itfaiye ve karakol konumları Faz 2'de OSM'den gelecek.
+# İtfaiye ve polis istasyonları OSM'deki gerçek tesisler
+# (data/networks/istanbul_1km_tesisler.json). Ağın 1 km'lik alanında OSM'de
+# 112 istasyonu ya da hastane yok (en yakın hastane ~1.5 km); bu yüzden
+# ambulanslar örnek konumlarda: biri v1'in merkezi.
 name: istanbul_cok_tipli
 seed: 3000
 duration_h: 3
@@ -17,12 +20,22 @@ stations:
   - name: Kuzey 112
     latlon: [41.0140, 28.9720]
     vehicles: {ambulance: 2}
-  - name: İtfaiye
-    latlon: [41.0045, 28.9700]
+  - name: Eminönü İtfaiye İstasyonu
+    latlon: [41.0094532, 28.9762652]
+    source: osm:way/1389263767
     vehicles: {fire: 3}
-  - name: Karakol
-    latlon: [41.0110, 28.9850]
-    vehicles: {police: 3}
+  - name: Fatih İlçe Emniyet Müdürlüğü
+    latlon: [41.0112742, 28.9775828]
+    source: osm:way/1385109873
+    vehicles: {police: 1}
+  - name: Sirkeci Polis Merkezi
+    latlon: [41.0147427, 28.9792636]
+    source: osm:node/5108828670
+    vehicles: {police: 1}
+  - name: Kumkapı Polis Merkezi
+    latlon: [41.0049527, 28.9694346]
+    source: osm:way/1592579552
+    vehicles: {police: 1}
 
 arrivals_per_hour: 8
 

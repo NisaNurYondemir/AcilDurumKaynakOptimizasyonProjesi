@@ -102,10 +102,11 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
     for v in sim.vehicles.values():
         st = stations.setdefault(v.home_node, {"node": index[v.home_node], "vehicles": {}})
         st["vehicles"][v.kind.value] = st["vehicles"].get(v.kind.value, 0) + 1
-    names = {}
+    names, sources = {}, {}
     from .scenario import place_stations
     for node, spec in place_stations(sim.g, sim.cfg.stations):
         names.setdefault(node, spec.name)
+        sources.setdefault(node, spec.source)
     out = {
         "version": TRACE_VERSION,
         "meta": {
@@ -118,7 +119,8 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
             "target_response_min": sim.cfg.target_response_min,
             "synthetic_network": not all("lat" in d for _, d in sim.g.nodes(data=True)),
         },
-        "stations": [{"name": names.get(n, ""), **st} for n, st in stations.items()],
+        "stations": [{"name": names.get(n, ""), "source": sources.get(n, ""), **st}
+                     for n, st in stations.items()],
         "vehicles": [{"id": v.id, "kind": v.kind.value, "home": index[v.home_node]}
                      for v in sim.vehicles.values()],
         "incidents": [{
