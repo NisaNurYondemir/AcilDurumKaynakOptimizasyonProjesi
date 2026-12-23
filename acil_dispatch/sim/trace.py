@@ -111,9 +111,12 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
             "assigned": {k.value: ids for k, ids in i.assigned.items()},
             "arrivals": {str(vid): _r(t) for vid, t in i.arrivals.items()},
         } for i in sim.incidents.values()],
-        # Her yolculuk: [araç id, olay id veya null, [düğüm indeksleri], [zamanlar]]
-        "trips": [[vid, iid, [index[n] for n in path], [_r(t) for t in times]]
-                  for vid, iid, path, times in sim.trips_log],
+        # Her yolculuk: [araç id, olay id veya null, [düğüm indeksleri], [zamanlar],
+        #                rota algoritması, hesap süresi (ms), genişletilen düğüm, uzunluk (m)]
+        "trips": [[vid, iid, [index[n] for n in path], [_r(t) for t in times],
+                   info.algorithm if info else None, _r(info.compute_ms, 3) if info else None,
+                   info.expanded if info else None, _r(info.length_m) if info else None]
+                  for vid, iid, path, times, info in sim.trips_log],
         # Durum değişimleri: [zaman, araç id, durum kodu]
         "states": [[_r(t), vid, s] for t, vid, s in sim.state_log],
         # Günlük: [zaman, tür, araç id veya null, olay id veya null]

@@ -28,8 +28,11 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png}'],
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // Python motoru (Pyodide çekirdeği + uygulama zip'i) de önbelleğe alınır:
+        // site bir kez açıldıktan sonra çevrimdışı da çalışır.
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,wasm,zip,json}'],
+        globIgnores: ['**/pyodide/pyodide-lock.json'],
+        maximumFileSizeToCacheInBytes: 16 * 1024 * 1024,
         runtimeCaching: [
           {
             // Statik demo verisi: çevrimdışı da açılsın.
@@ -41,6 +44,7 @@ export default defineConfig({
       },
     }),
   ],
+  worker: { format: 'es' },
   server: {
     proxy: { '/api': 'http://127.0.0.1:8000' },
   },

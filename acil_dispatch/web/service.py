@@ -6,8 +6,6 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
-import yaml
-
 from ..experiments.metrics import SUMMARY_FIELDS, paired_test, summarize
 from ..experiments.runner import run_once
 from ..policies import REGISTRY
@@ -31,6 +29,7 @@ def clean(x):
 
 
 def _raw(name: str, config_dir: Path = CONFIG_DIR) -> dict:
+    import yaml
     path = config_dir / f"{name}.yaml"
     if not path.is_file() or path.parent != config_dir:
         raise KeyError(name)
@@ -43,6 +42,8 @@ def _available(raw: dict) -> bool:
     net = raw.get("network", {})
     if net.get("kind", "grid") == "grid":
         return True
+    if net.get("kind") == "json":
+        return (CONFIG_DIR.parent / net["path"]).exists()
     cache = net.get("cache")
     return bool(cache) and (CONFIG_DIR.parent / cache).exists()
 
@@ -110,7 +111,8 @@ def apply_overrides(raw: dict, overrides: dict | None) -> dict:
 
 @lru_cache(maxsize=8)
 def _network(net_key: str):
-    net = yaml.safe_load(net_key)
+    import json
+    net = json.loads(net_key)
     return build_network(ScenarioConfig(name="_", duration_h=1, network=net, stations=[],
                                         incident_types=[]))
 
@@ -119,7 +121,8 @@ def _scenario(name: str, overrides: dict | None):
     raw = apply_overrides(_raw(name), overrides)
     cfg = ScenarioConfig.from_dict(raw)
     # Ağ, ayarlardan bağımsızdır: aynı ağ tanımı için önbellekten gelir.
-    return cfg, _network(yaml.safe_dump(raw["network"], sort_keys=True))
+    import json
+    return cfg, _network(json.dumps(raw["network"], sort_keys=True))
 
 
 def simulate(name: str, policy: str, seed: int | None = None, overrides: dict | None = None,

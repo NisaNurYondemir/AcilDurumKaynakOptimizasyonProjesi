@@ -8,7 +8,7 @@ version = "2.0.0.dev0"
 description = "Çok tipli acil durum aracı gönderimi: OSM tabanlı olay güdümlü simülasyon ve atama algoritmaları"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["networkx>=3.0", "numpy>=1.24", "pyyaml>=6.0"]
+dependencies = ["networkx>=3.0", "pyyaml>=6.0"]
 
 [project.optional-dependencies]
 osm = ["osmnx>=1.9"]

@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Network } from '../types'
 import type { Playback } from '../playback'
-import { KIND_COLOR } from '../labels'
+import { KIND_COLOR, KIND_LABEL, STATE_LABEL } from '../labels'
 
 interface Props {
   net: Network
@@ -15,6 +15,9 @@ interface Props {
   basemap: boolean
   dark: boolean
   onSelectIncident?: (id: number) => void
+  /** Haritaya dokunulunca (elle çağrı için konum seçimi). */
+  onPick?: (lon: number, lat: number) => void
+  pick?: [number, number] | null
   compact?: boolean
 }
 
@@ -83,12 +86,12 @@ const kindColorExpr = [
   '#888',
 ] as unknown as maplibregl.ExpressionSpecification
 
-export function MapView({ net, playback, time, basemap, dark, onSelectIncident, compact }: Props) {
+export function MapView({ net, playback, time, basemap, dark, onSelectIncident, onPick, pick, compact }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const ready = useRef(false)
-  const latest = useRef({ playback, time })
-  latest.current = { playback, time }
+  const latest = useRef({ playback, time, onPick, onSelectIncident, pick })
+  latest.current = { playback, time, onPick, onSelectIncident, pick }
 
   // Harita bir kez kurulur; ağ, altlık veya tema değişince stil yeniden kurulur.
   useEffect(() => {
@@ -111,13 +114,13 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
         id: 'roads',
         type: 'line',
         source: 'roads',
-        paint: {
-          'line-color': road,
-          'line-width': ['case', ['==', ['get', 'main'], 1], 3, 1.5],
-        },
+        // Gerçek haritada simülasyon ağı altlığın üstünde ince ve yarı saydam durur.
+        paint: basemap
+          ? { 'line-color': dark ? '#8a8a8a' : '#5b6b7a', 'line-width': 1.5, 'line-opacity': 0.45 }
+          : { 'line-color': road, 'line-width': ['case', ['==', ['get', 'main'], 1], 3, 1.5] },
         layout: { 'line-cap': 'round' },
       })
-      for (const id of ['routes', 'stations', 'incidents', 'vehicles']) m.addSource(id, { type: 'geojson', data: empty })
+      for (const id of ['routes', 'stations', 'incidents', 'vehicles', 'pick']) m.addSource(id, { type: 'geojson', data: empty })
       const surface = dark ? '#191919' : '#ffffff'
       m.addLayer({
         id: 'routes',
@@ -181,17 +184,42 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
           'circle-stroke-width': 2,
         },
       })
+      m.addLayer({
+        id: 'pick',
+        type: 'circle',
+        source: 'pick',
+        paint: {
+          'circle-radius': 9,
+          'circle-color': 'rgba(0,0,0,0)',
+          'circle-stroke-color': dark ? '#efefef' : '#191919',
+          'circle-stroke-width': 3,
+        },
+      })
       ready.current = true
       draw(m, latest.current.playback, latest.current.time)
+      drawPick(m, latest.current.pick ?? null)
     })
-    if (onSelectIncident) {
-      m.on('click', 'incidents', (e: MapLayerMouseEvent) => {
-        const id = e.features?.[0]?.properties?.id
-        if (id != null) onSelectIncident(Number(id))
-      })
-      m.on('mouseenter', 'incidents', () => (m.getCanvas().style.cursor = 'pointer'))
-      m.on('mouseleave', 'incidents', () => (m.getCanvas().style.cursor = ''))
-    }
+    m.on('click', (e: maplibregl.MapMouseEvent) => {
+      const hit = m.getLayer('incidents') ? m.queryRenderedFeatures(e.point, { layers: ['incidents', 'vehicles'] }) : []
+      const f = hit[0]
+      if (f?.layer.id === 'incidents' && latest.current.onSelectIncident) {
+        latest.current.onSelectIncident(Number(f.properties.id))
+        return
+      }
+      if (f?.layer.id === 'vehicles') {
+        const p = f.properties
+        new maplibregl.Popup({ closeButton: false, offset: 10 })
+          .setLngLat(e.lngLat)
+          .setText(`${p.label} · ${p.stateLabel}${p.algorithm ? ` · ${p.algorithm}` : ''}${p.incident ? ` · olay #${p.incident}` : ''}`)
+          .addTo(m)
+        return
+      }
+      latest.current.onPick?.(e.lngLat.lng, e.lngLat.lat)
+    })
+    m.on('mousemove', (e: MapLayerMouseEvent) => {
+      const hit = m.getLayer('incidents') ? m.queryRenderedFeatures(e.point, { layers: ['incidents', 'vehicles'] }) : []
+      m.getCanvas().style.cursor = hit.length ? 'pointer' : latest.current.onPick ? 'crosshair' : ''
+    })
     const ro = new ResizeObserver(() => m.resize())
     ro.observe(el.current!)
     return () => {
@@ -207,7 +235,17 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
     if (map.current && ready.current) draw(map.current, playback, time)
   }, [playback, time])
 
+  useEffect(() => {
+    if (map.current && ready.current) drawPick(map.current, pick ?? null)
+  }, [pick])
+
   return <div ref={el} className="map" role="region" aria-label="Simülasyon haritası" />
+}
+
+function drawPick(m: maplibregl.Map, pick: [number, number] | null) {
+  ;(m.getSource('pick') as GeoJSONSource | undefined)?.setData(
+    pick ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: pick } }] } : empty,
+  )
 }
 
 function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
@@ -221,7 +259,15 @@ function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
     type: 'FeatureCollection',
     features: vs.map((v) => ({
       type: 'Feature',
-      properties: { id: v.id, kind: v.kind, state: v.state },
+      properties: {
+        id: v.id,
+        kind: v.kind,
+        state: v.state,
+        label: `${KIND_LABEL[v.kind]} #${v.id}`,
+        stateLabel: STATE_LABEL[v.state],
+        algorithm: pb.tripAlgorithm(v.id, t) ?? '',
+        incident: v.incident ?? '',
+      },
       geometry: { type: 'Point', coordinates: v.pos },
     })),
   })

@@ -2,6 +2,7 @@
 import type { EventKind, IncidentRec, Network, Trace, VehicleKind, VehicleStateCode } from './types'
 
 interface Trip {
+  algorithm: string | null
   incident: number | null
   path: number[]
   times: number[]
@@ -55,7 +56,7 @@ export class Playback {
       this.trips.set(v.id, [])
       this.states.set(v.id, { t: [], s: [] })
     }
-    for (const [vid, iid, path, times] of trace.trips) this.trips.get(vid)!.push({ incident: iid, path, times })
+    for (const [vid, iid, path, times, algorithm] of trace.trips) this.trips.get(vid)!.push({ incident: iid, path, times, algorithm })
     for (const [vid, list] of this.trips) {
       list.sort((a, b) => a.times[0] - b.times[0])
       this.tripStarts.set(vid, list.map((tr) => tr.times[0]))
@@ -103,6 +104,12 @@ export class Playback {
     const moving = t < times[last]
     const remaining = moving && state === 'DISPATCHED' ? [pos, ...path.slice(k).map((n) => this.coord(n))] : null
     return { id: vid, kind, state, pos, incident: state === 'DISPATCHED' || state === 'ON_SCENE' ? trip.incident : null, remaining }
+  }
+
+  /** Aracın t anında izlediği (ya da en son izlediği) rotanın algoritması. */
+  tripAlgorithm(vid: number, t: number): string | null {
+    const i = lastLE(this.tripStarts.get(vid) ?? [], t)
+    return i >= 0 ? this.trips.get(vid)![i].algorithm : null
   }
 
   vehicles(t: number): VehicleView[] {

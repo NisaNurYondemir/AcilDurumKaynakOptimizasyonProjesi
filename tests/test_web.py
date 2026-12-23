@@ -33,12 +33,12 @@ def test_trace_is_consistent():
     n_nodes = len(tr["network"]["nodes"])
     assert len(tr["vehicles"]) == len(sim.vehicles)
     assert len(tr["incidents"]) == len(sim.incidents)
-    for vid, iid, path, times in tr["trips"]:
+    for vid, iid, path, times, *_ in tr["trips"]:
         assert len(path) == len(times) and len(path) >= 1
         assert all(0 <= n < n_nodes for n in path)
         assert all(t2 >= t1 for t1, t2 in zip(times, times[1:]))
     # Her varış, o araca o olay için kaydedilmiş bir yolculuğun sonunda olur.
-    ends = {(vid, iid): times[-1] for vid, iid, _, times in tr["trips"] if iid is not None}
+    ends = {(vid, iid): times[-1] for vid, iid, _, times, *_ in tr["trips"] if iid is not None}
     for inc in tr["incidents"]:
         for vid, t in inc["arrivals"].items():
             assert math.isclose(ends[(int(vid), inc["id"])], t, abs_tol=0.11)

@@ -1,44 +1,55 @@
 # Acil Dispatch arayüzü
 
-React + TypeScript + Vite + MapLibre ile yazılmış, telefona kurulabilen (PWA) arayüz.
+React + TypeScript + Vite + MapLibre ile yazılmış, telefona kurulabilen (PWA) arayüz. Simülasyon motoru
+**tarayıcıda Python olarak** (Pyodide, Web Worker içinde) çalışır: depodaki `acil_dispatch` paketinin aynısıdır.
+Bu yüzden GitHub Pages'teki herkese açık demo da tamamen etkileşimlidir, sunucu gerekmez.
 
-- **Simülasyon:** harita üzerinde istasyonlar, olaylar ve hareket eden araçlar; oynat/duraklat, 10×–300× hız, zaman çubuğu, olay günlüğü, olay ayrıntısı.
-- **Karşılaştır:** aynı tohumlarda politikaların metrikleri (ortalama ± %95 GA), eşleştirilmiş Wilcoxon testi, iki politikanın yan yana senkron oynatılması.
-- **Ayarlar:** senaryo, politika, tohum; canlı modda çağrı yoğunluğu, süre ve istasyon başına araç sayısı.
+## Ekranlar
 
-## İki çalışma modu
+**Simülasyon** (v1'deki menünün tamamı)
 
-| Mod | Ne zaman | Nasıl |
-| --- | --- | --- |
-| Canlı | Python API çalışıyorsa | Her ayar değişikliği sunucuda yeni simülasyon koşar |
-| Demo | API yoksa (ör. GitHub Pages) | `public/data/` altındaki önceden hesaplanmış kayıtlar oynatılır |
+| v1 menüsü | Arayüzde |
+| --- | --- |
+| 1. Bir adım ilerlet | "1 olay" düğmesi |
+| 2. 15 dakika ileri sar | "15 dk" düğmesi; ayrıca oynat/duraklat (10×–300×) |
+| 3. Elle çağrı oluştur (enlem, boylam, öncelik) | Haritaya dokun ve önceliği seç, ya da enlem/boylam gir |
+| 4. Test koordinatları ekle (5 nokta) | "5 test noktası ekle" |
+| 5. Algoritma seç (dijkstra/astar/greedy/auto) | Rota algoritması seçimi, simülasyon sürerken de değişir |
+| 6. Performans testi | "Performans" sekmesi |
+| 7. Haritayı göster | Gerçek İstanbul haritası, canlı |
+| 8. Durum raporu | Sayaçlar ve araç tablosu (durum, son rotanın algoritması, mesafe, olay) |
+| 9. Öncelikli kuyruk durumu | "Öncelikli kuyruk" tablosu ve öncelik dağılımı |
+| 10. Simülasyonu sıfırla | "Sıfırla" |
+| 0. Çıkış ve rapor | "Raporu oluştur" |
 
-Arayüz açılışta `/api/health` adresini dener, cevap yoksa demo moduna geçer.
+v2 eklentileri: ambulans, itfaiye ve polis; olay tipine göre çok araçlı ekip; atama politikası seçimi; tohumla
+tekrarlanabilir otomatik çağrılar (kapatılabilir); istasyon başına araç sayısı ve çağrı yoğunluğu ayarı.
+
+**Karşılaştır:** aynı tohumlarda politikaların metrikleri (ortalama ± %95 GA), eşleştirilmiş Wilcoxon testi, iki
+politikanın yan yana senkron oynatılması. 30 tohumluk sonuç derlemede hesaplanır, istenirse tarayıcıda yeniden hesaplanır.
+
+**Performans:** v1'deki 50 denemelik test: Dijkstra, A* ve Greedy için ortalama süre, rota mesafesi ve bellek;
+ek olarak genişletilen düğüm sayısı ve en kısa rotaya oran (%95 GA ile).
 
 ## Geliştirme
 
 ```bash
-# depo kökünde
-pip install -e .[web]
-uvicorn acil_dispatch.web.api:app --port 8000
-
-# başka bir terminalde
+pip install -e .[dev]      # depo kökünde; networkx ve PyYAML tarayıcı paketine buradan kopyalanır
 cd web
 npm install
-npm run dev          # http://localhost:5173, /api istekleri 8000'e yönlenir
+npm run dev                # http://localhost:5173
 ```
 
-Tek sunucuyla: `npm run build` sonrası `uvicorn acil_dispatch.web.api:app` hem API'yi hem `web/dist`'i sunar.
+`npm run dev` ve `npm run build` önce `scripts/prepare-python.mjs` çalıştırır: Pyodide çekirdeğini `public/pyodide/`
+altına kopyalar ve `python -m acil_dispatch.web.bundle` ile `public/py/app.zip` (paket + senaryolar + yol ağı) üretir.
 
-Demo verisini yerelde üretmek için: `python -m acil_dispatch.web.export --out web/public/data`
+## Yol ağı
+
+`data/networks/istanbul_1km.json`: v1 ile aynı bölge (41.0082, 28.9784, 1 km), OSM sürüş ağı. Yeniden indirmek için:
+`python -m acil_dispatch.network.download --center 41.0082 28.9784 --dist 1000 --out data/networks/istanbul_1km.json`
+(`pip install -e .[osm]` gerekir) ya da GitHub'da "Yol ağı verisi (OSM)" iş akışını elle çalıştırın.
 
 ## Yayın
 
-`.github/workflows/pages.yml` main'e her push'ta testleri koşar, demo verisini üretir ve siteyi GitHub Pages'e
-yayınlar. Depo ayarlarında bir kez **Settings → Pages → Source: GitHub Actions** seçilmelidir.
-
-## Kayıt (trace) biçimi
-
-`acil_dispatch/sim/trace.py` her yolculuğu `[araç, olay, düğüm listesi, varış zamanları]` olarak yazar; arayüz
-aracın konumunu iki düğüm arasında doğrusal enterpolasyonla bulur (`src/playback.ts`). Böylece simülasyon
-bir kez koşar, oynatma tamamen tarayıcıda ve istenen hızda olur.
+`.github/workflows/pages.yml` main'e her push'ta testleri koşar, karşılaştırmayı hesaplar ve siteyi GitHub Pages'e
+yayınlar.

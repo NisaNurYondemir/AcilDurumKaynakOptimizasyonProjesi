@@ -114,6 +114,7 @@ class Incident:
     first_dispatch: float | None = None
     resolved_at: float | None = None
     service_time: float = 0.0                            # olay yerinde süre (s)
+    manual: bool = False                                 # kullanıcının elle eklediği çağrı
 
     def open_slots(self) -> dict:
         """Henüz araç atanmamış gereksinimler: {tip: eksik adet}."""

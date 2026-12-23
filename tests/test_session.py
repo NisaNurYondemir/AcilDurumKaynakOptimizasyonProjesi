@@ -1,0 +1,107 @@
+"""Etkileşimli oturum (v1 menüsü) ve rota algoritması seçimi testleri."""
+import math
+
+import pytest
+
+from acil_dispatch.experiments.routing_benchmark import benchmark
+from acil_dispatch.network.graph import graph_from_json, graph_to_json, nearest_node_latlon, synthetic_grid
+from acil_dispatch.sim.trace import node_lonlat
+from acil_dispatch.web import service
+from acil_dispatch.web.session import Session
+
+
+def _latlon_grid():
+    """Enlem/boylamlı küçük ağ: elle çağrı testleri için."""
+    g = synthetic_grid(8, 8, 150, seed=1)
+    for n, (lon, lat) in node_lonlat(g, (41.0082, 28.9784)).items():
+        g.nodes[n]["lat"], g.nodes[n]["lon"] = lat, lon
+    return g
+
+
+RAW = {
+    "name": "t", "seed": 5, "duration_h": 2, "target_response_min": 8,
+    "network": {"kind": "grid", "rows": 8, "cols": 8, "spacing_m": 150, "seed": 1},
+    "stations": [{"name": "Merkez", "latlon": [41.0082, 28.9784], "vehicles": {"ambulance": 3}}],
+    "arrivals_per_hour": 4,
+    "incident_types": [{"name": "tibbi_acil", "requirements": {"ambulance": 1}}],
+}
+
+
+def test_json_network_roundtrip():
+    g = _latlon_grid()
+    h = graph_from_json(graph_to_json(g))
+    assert h.number_of_nodes() == g.number_of_nodes() and h.number_of_edges() == g.number_of_edges()
+    n = next(iter(g.nodes))
+    assert math.isclose(h.nodes[n]["lat"], g.nodes[n]["lat"], abs_tol=1e-6)
+
+
+def test_station_by_latlon_and_manual_call():
+    g = _latlon_grid()
+    s = Session(RAW, g, auto_calls=False)
+    home = next(iter(s.sim.vehicles.values())).home_node
+    assert home == nearest_node_latlon(g, 41.0082, 28.9784)[0]
+    st = s.add_call(41.0090, 28.9790, 4)
+    assert st["stats"]["total_calls"] == 1
+    inc = s.sim.incidents[1]
+    assert inc.manual and inc.priority == 4 and inc.created == 0
+    assert inc.assigned  # hemen araç atandı
+    # Harita dışındaki nokta en yakın yola taşınır ve not düşülür.
+    st = s.add_call(40.9929, 29.0244, 3, label="Kadıköy")
+    assert "haritanın dışında" in st["notes"][-1]["text"]
+
+
+def test_step_advance_and_queue():
+    g = _latlon_grid()
+    s = Session(RAW, g, auto_calls=False)
+    for _ in range(5):  # 3 araç, 5 kritik/düşük çağrı: 2'si kuyrukta beklemeli
+        s.add_call(41.0090, 28.9790, 1)
+    s.add_call(41.0075, 28.9770, 4)
+    q = s.queue()
+    assert len(q) == 3 and q[0]["priority"] == 4  # kuyruk önce önceliğe göre
+    t0 = s.sim.now
+    s.step()
+    assert s.sim.now > t0
+    s.advance_by(900)
+    assert s.sim.now >= t0 + 900
+    s.advance_by(6 * 3600)
+    assert all(i.resolved_at is not None for i in s.sim.incidents.values())
+    rep = s.report()
+    assert rep["metrics"]["calls"] == 6 and rep["metrics"]["unserved"] == 0
+
+
+@pytest.mark.parametrize("routing", ["dijkstra", "astar", "greedy", "auto"])
+def test_routing_choice(routing):
+    g = _latlon_grid()
+    s = Session(RAW, g, routing=routing, seed=9)
+    s.advance_by(2 * 3600)
+    algos = {t[4].algorithm for t in s.sim.trips_log if t[4]}
+    assert algos and (algos <= {"dijkstra", "astar", "greedy"} if routing == "auto" else algos <= {routing})
+
+
+def test_greedy_never_beats_dijkstra_on_route_time():
+    g = _latlon_grid()
+    res = benchmark(g, pairs=30, seed=1, memory=False)["algorithms"]
+    assert res["dijkstra"]["ratio"]["mean"] == pytest.approx(1.0)
+    assert res["astar"]["ratio"]["mean"] == pytest.approx(1.0)
+    assert res["greedy"]["ratio"]["mean"] >= 1.0
+
+
+def test_reset_and_switches():
+    g = _latlon_grid()
+    s = Session(RAW, g)
+    s.advance_by(1800)
+    s.set_routing("greedy")
+    s.set_policy("p0")
+    st = s.reset()
+    assert st["now"] == 0 and st["options"]["routing"] == "greedy" and st["options"]["policy"] == "p0"
+
+
+def test_browser_bridge():
+    from acil_dispatch.web import browser
+    import json
+    st = json.loads(browser.call("session_new", json.dumps({"scenario": "demo_cok_tipli"})))
+    assert st["now"] == 0
+    st = json.loads(browser.call("advance_by", json.dumps({"seconds": 900})))
+    assert st["now"] == 900
+    with pytest.raises(ValueError):
+        browser.call("yok")

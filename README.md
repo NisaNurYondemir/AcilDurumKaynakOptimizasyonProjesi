@@ -51,16 +51,17 @@ pytest
 
 ## Arayüz (web ve mobil)
 
-Simülasyonu harita üzerinde oynatan, politikaları karşılaştıran ve telefona uygulama gibi kurulabilen (PWA)
-arayüz [`web/`](web/) klasöründe. GitHub Pages'te sunucusuz demo olarak çalışır; Python API açıksa
-ayarlar değiştirilip yeni simülasyonlar koşulabilir.
+v1'deki etkileşimli menünün tamamı (adım adım ilerletme, 15 dk ileri sarma, enlem/boylamla elle çağrı, 5 test
+noktası, Dijkstra / A* / Greedy / otomatik seçimi, 50 denemelik performans testi, öncelikli kuyruk, durum raporu,
+sıfırlama, rapor) gerçek İstanbul haritası üzerinde, telefona da kurulabilen bir arayüzde. Simülasyon tarayıcıda
+Python olarak (Pyodide) çalışır, bu yüzden GitHub Pages'teki demo da tamamen etkileşimlidir.
 
 ```bash
-pip install -e .[web] && uvicorn acil_dispatch.web.api:app --port 8000
+pip install -e .[dev]
 cd web && npm install && npm run dev
 ```
 
-Ayrıntılar: [`web/README.md`](web/README.md).
+Ayrıntılar ve v1 menüsü ile karşılaştırma: [`web/README.md`](web/README.md).
 
 ## Yapı
 

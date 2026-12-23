@@ -2,9 +2,8 @@
 from __future__ import annotations
 
 import math
+import statistics
 from dataclasses import asdict, dataclass
-
-import numpy as np
 
 
 @dataclass
@@ -31,11 +30,17 @@ class RunMetrics:
 
 
 def _pct(xs, q):
-    return float(np.percentile(xs, q)) if xs else math.nan
+    """Doğrusal enterpolasyonlu yüzdelik (numpy.percentile varsayılanıyla aynı)."""
+    if not xs:
+        return math.nan
+    ys = sorted(xs)
+    k = (len(ys) - 1) * q / 100.0
+    lo, hi = math.floor(k), math.ceil(k)
+    return float(ys[lo] + (ys[hi] - ys[lo]) * (k - lo))
 
 
 def _mean(xs):
-    return float(np.mean(xs)) if xs else math.nan
+    return float(statistics.fmean(xs)) if xs else math.nan
 
 
 def collect_metrics(sim, policy_name: str, seed: int) -> RunMetrics:
@@ -83,7 +88,7 @@ def mean_ci(xs: list[float], level: float = 0.95) -> tuple[float, float]:
     n = len(xs)
     if n == 0:
         return math.nan, math.nan
-    m = float(np.mean(xs))
+    m = float(statistics.fmean(xs))
     if n == 1:
         return m, math.nan
     try:
@@ -91,7 +96,7 @@ def mean_ci(xs: list[float], level: float = 0.95) -> tuple[float, float]:
         q = float(stats.t.ppf(0.5 + level / 2, n - 1))
     except ImportError:  # pragma: no cover
         q = 1.96
-    return m, q * float(np.std(xs, ddof=1)) / math.sqrt(n)
+    return m, q * float(statistics.stdev(xs)) / math.sqrt(n)
 
 
 def summarize(runs: list[RunMetrics]) -> dict[str, dict[str, tuple[float, float]]]:
@@ -118,4 +123,4 @@ def paired_test(runs: list[RunMetrics], a: str, b: str, field: str = "first_resp
         p = float(stats.wilcoxon(diffs).pvalue) if any(d != 0 for d in diffs) else 1.0
     except (ImportError, ValueError):
         p = math.nan
-    return float(np.mean(diffs)), p
+    return float(statistics.fmean(diffs)), p

@@ -58,7 +58,8 @@ export interface Trace {
   stations: { name: string; node: number; vehicles: Record<string, number> }[]
   vehicles: { id: number; kind: VehicleKind; home: number }[]
   incidents: IncidentRec[]
-  trips: [number, number | null, number[], number[]][]
+  // [araç, olay, düğümler, zamanlar, rota algoritması, hesap ms, genişletilen düğüm, uzunluk m]
+  trips: [number, number | null, number[], number[], string | null, number | null, number | null, number | null][]
   states: [number, number, VehicleStateCode][]
   events: [number, EventKind, number | null, number | null][]
   metrics: Metrics

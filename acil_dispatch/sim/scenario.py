@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import networkx as nx
-import yaml
 
 from ..model import IncidentType, VehicleKind
 from ..network import graph as netgraph
@@ -30,9 +29,10 @@ class CallSpec:
 
 @dataclass
 class StationSpec:
-    at: tuple            # (fx, fy): ağın sınır kutusunda 0..1 göreli konum
+    at: tuple | None     # (fx, fy): ağın sınır kutusunda 0..1 göreli konum
     vehicles: dict       # {VehicleKind: adet}
     name: str = ""
+    latlon: tuple | None = None   # (enlem, boylam): gerçek ağda konum (``at`` yerine)
 
 
 @dataclass
@@ -53,6 +53,7 @@ class ScenarioConfig:
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "ScenarioConfig":
+        import yaml  # tarayıcıdaki Python'da gerekmesin diye burada
         with open(path, encoding="utf-8") as f:
             raw = yaml.safe_load(f)
         return cls.from_dict(raw)
@@ -60,7 +61,8 @@ class ScenarioConfig:
     @classmethod
     def from_dict(cls, raw: dict) -> "ScenarioConfig":
         stations = [
-            StationSpec(at=tuple(s["at"]), name=s.get("name", ""),
+            StationSpec(at=tuple(s["at"]) if "at" in s else None, name=s.get("name", ""),
+                        latlon=tuple(s["latlon"]) if "latlon" in s else None,
                         vehicles={VehicleKind(k): int(v) for k, v in s["vehicles"].items()})
             for s in raw["stations"]
         ]
@@ -92,6 +94,11 @@ def build_network(cfg: ScenarioConfig) -> nx.DiGraph:
     kind = net.pop("kind", "grid")
     if kind == "grid":
         return netgraph.synthetic_grid(**net)
+    if kind == "json":
+        path = Path(net["path"])
+        if not path.is_absolute():
+            path = Path(__file__).resolve().parents[2] / path
+        return netgraph.load_graph_json(path)
     if kind in ("osm", "file"):
         cache = net.pop("cache", None)
         if cache and Path(cache).exists():
@@ -117,6 +124,11 @@ def place_stations(g: nx.DiGraph, stations: list[StationSpec]) -> list[tuple[int
     x0, y0, x1, y1 = _bbox(g)
     out = []
     for s in stations:
+        if s.latlon is not None:
+            if not netgraph.has_latlon(g):
+                raise ValueError(f"'{s.name}' enlem/boylamla verilmiş ama ağda enlem/boylam yok")
+            out.append((netgraph.nearest_node_latlon(g, *s.latlon)[0], s))
+            continue
         fx, fy = s.at
         out.append((netgraph.nearest_node(g, x0 + fx * (x1 - x0), y0 + fy * (y1 - y0)), s))
     return out
