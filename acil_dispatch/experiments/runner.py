@@ -17,10 +17,12 @@ from ..sim import ScenarioConfig, Simulation, build_network, generate_calls
 from .metrics import SUMMARY_FIELDS, RunMetrics, collect_metrics, paired_test, summarize
 
 
-def run_once(g, cfg: ScenarioConfig, policy_name: str, seed: int, log: bool = False):
+def run_once(g, cfg: ScenarioConfig, policy_name: str, seed: int, log: bool = False,
+             record: bool = False):
     calls = generate_calls(cfg, g, seed)
     # Her koşuya taze kahin: karar süreleri politikalar arasında adil kalsın.
-    sim = Simulation(g, cfg, calls, make_policy(policy_name), oracle=TravelTimeOracle(g), log=log)
+    sim = Simulation(g, cfg, calls, make_policy(policy_name), oracle=TravelTimeOracle(g), log=log,
+                     record=record)
     sim.run()
     return sim, collect_metrics(sim, policy_name, seed)
 

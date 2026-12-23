@@ -16,7 +16,7 @@ olay güdümlü bir simülasyon ve atama algoritmaları karşılaştırma çalı
 | 2 | Ambulans, itfaiye, polis; OSM'den istasyon/hastane/karakol; hastane nakli, devriye | Sırada |
 | 3 | P2 Hungarian, P3 min-cost flow, P4 ILP (koordinasyonlu atama) | |
 | 4 | Konumlandırma (MCLP), senaryolar, istatistiksel karşılaştırma | |
-| 5 | Harita animasyonu, rapor | |
+| 5 | Harita animasyonu, rapor | Arayüz hazır, rapor sırada |
 
 ## Kurulum
 
@@ -49,6 +49,19 @@ Testler:
 pytest
 ```
 
+## Arayüz (web ve mobil)
+
+Simülasyonu harita üzerinde oynatan, politikaları karşılaştıran ve telefona uygulama gibi kurulabilen (PWA)
+arayüz [`web/`](web/) klasöründe. GitHub Pages'te sunucusuz demo olarak çalışır; Python API açıksa
+ayarlar değiştirilip yeni simülasyonlar koşulabilir.
+
+```bash
+pip install -e .[web] && uvicorn acil_dispatch.web.api:app --port 8000
+cd web && npm install && npm run dev
+```
+
+Ayrıntılar: [`web/README.md`](web/README.md).
+
 ## Yapı
 
 ```
@@ -58,7 +71,9 @@ acil_dispatch/
   sim/          olay güdümlü motor, senaryo ve çağrı üretici
   policies/     atama politikaları (P0, P1; P2–P4 Faz 3'te)
   experiments/  deney koşucusu, metrikler, rota karşılaştırması
+  web/          arayüz için FastAPI ve statik demo dışa aktarımı
 configs/        senaryo dosyaları (YAML)
+web/            React + MapLibre arayüzü (PWA)
 tests/          pytest
 v1/             geçen yılın notebook'u ve raporu
 ```

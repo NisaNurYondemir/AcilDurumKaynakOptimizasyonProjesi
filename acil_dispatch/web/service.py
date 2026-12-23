@@ -1,0 +1,161 @@
+"""API ve statik dışa aktarımın ortak kullandığı işlevler."""
+from __future__ import annotations
+
+import copy
+import math
+from functools import lru_cache
+from pathlib import Path
+
+import yaml
+
+from ..experiments.metrics import SUMMARY_FIELDS, paired_test, summarize
+from ..experiments.runner import run_once
+from ..policies import REGISTRY
+from ..sim import ScenarioConfig, build_network
+from ..sim.trace import build_trace, network_geometry
+
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "configs"
+MAX_SEEDS = 50
+MAX_DURATION_H = 24
+
+
+def clean(x):
+    """JSON için NaN/sonsuz değerleri ``None`` yapar (iç içe yapılarda da)."""
+    if isinstance(x, float):
+        return None if math.isnan(x) or math.isinf(x) else x
+    if isinstance(x, dict):
+        return {k: clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [clean(v) for v in x]
+    return x
+
+
+def _raw(name: str, config_dir: Path = CONFIG_DIR) -> dict:
+    path = config_dir / f"{name}.yaml"
+    if not path.is_file() or path.parent != config_dir:
+        raise KeyError(name)
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _available(raw: dict) -> bool:
+    """OSM senaryosu, ağ önbelleği yoksa internet ister; listede pasif gösterilir."""
+    net = raw.get("network", {})
+    if net.get("kind", "grid") == "grid":
+        return True
+    cache = net.get("cache")
+    return bool(cache) and (CONFIG_DIR.parent / cache).exists()
+
+
+def list_scenarios(config_dir: Path = CONFIG_DIR) -> list[dict]:
+    out = []
+    for p in sorted(config_dir.glob("*.yaml")):
+        raw = _raw(p.stem, config_dir)
+        out.append({
+            "id": p.stem,
+            "name": raw.get("name", p.stem),
+            "description": _first_comment(p),
+            "seed": raw.get("seed", 0),
+            "duration_h": raw.get("duration_h"),
+            "target_response_min": raw.get("target_response_min", 8),
+            "network_kind": raw.get("network", {}).get("kind", "grid"),
+            "available": _available(raw),
+            "stations": [{"name": s.get("name", ""), "vehicles": s["vehicles"]}
+                         for s in raw["stations"]],
+            "incident_types": [{"name": t["name"], "requirements": t["requirements"]}
+                               for t in raw["incident_types"]],
+        })
+    return out
+
+
+def _first_comment(p: Path) -> str:
+    lines = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("#"):
+            break
+        lines.append(line.lstrip("# ").strip())
+    return " ".join(lines)
+
+
+def list_policies() -> list[dict]:
+    return [{"id": k, "description": cls.description} for k, cls in REGISTRY.items()]
+
+
+def apply_overrides(raw: dict, overrides: dict | None) -> dict:
+    """Arayüzdeki ayarları senaryoya uygular: çağrı yoğunluğu, süre, araç sayıları."""
+    raw = copy.deepcopy(raw)
+    o = overrides or {}
+    scale = o.get("arrival_scale")
+    if scale is not None:
+        scale = float(scale)
+        if not 0 < scale <= 5:
+            raise ValueError("arrival_scale 0 ile 5 arasında olmalı")
+        r = raw.get("arrivals_per_hour", 4.0)
+        raw["arrivals_per_hour"] = [x * scale for x in r] if isinstance(r, list) else r * scale
+    if o.get("duration_h") is not None:
+        d = float(o["duration_h"])
+        if not 0 < d <= MAX_DURATION_H:
+            raise ValueError(f"duration_h 0 ile {MAX_DURATION_H} arasında olmalı")
+        raw["duration_h"] = d
+    if o.get("stations") is not None:
+        if len(o["stations"]) != len(raw["stations"]):
+            raise ValueError("stations listesi senaryodaki istasyon sayısıyla aynı olmalı")
+        for st, new in zip(raw["stations"], o["stations"]):
+            veh = {k: int(v) for k, v in new.get("vehicles", st["vehicles"]).items()}
+            if any(v < 0 or v > 20 for v in veh.values()):
+                raise ValueError("istasyon başına araç sayısı 0..20 olmalı")
+            st["vehicles"] = {k: v for k, v in veh.items() if v > 0}
+    return raw
+
+
+@lru_cache(maxsize=8)
+def _network(net_key: str):
+    net = yaml.safe_load(net_key)
+    return build_network(ScenarioConfig(name="_", duration_h=1, network=net, stations=[],
+                                        incident_types=[]))
+
+
+def _scenario(name: str, overrides: dict | None):
+    raw = apply_overrides(_raw(name), overrides)
+    cfg = ScenarioConfig.from_dict(raw)
+    # Ağ, ayarlardan bağımsızdır: aynı ağ tanımı için önbellekten gelir.
+    return cfg, _network(yaml.safe_dump(raw["network"], sort_keys=True))
+
+
+def simulate(name: str, policy: str, seed: int | None = None, overrides: dict | None = None,
+             include_network: bool = True) -> dict:
+    cfg, g = _scenario(name, overrides)
+    seed = cfg.seed if seed is None else int(seed)
+    sim, m = run_once(g, cfg, policy, seed, record=True)
+    return clean(build_trace(sim, policy, seed, m.as_dict(), include_network=include_network))
+
+
+def network(name: str) -> dict:
+    _, g = _scenario(name, None)
+    return network_geometry(g)
+
+
+def compare(name: str, policies: list[str], n_seeds: int = 10,
+            overrides: dict | None = None) -> dict:
+    """Aynı tohumlarda politikaları koşar; ortalama ± %95 GA ve eşleştirilmiş testler."""
+    if not 1 <= n_seeds <= MAX_SEEDS:
+        raise ValueError(f"tohum sayısı 1..{MAX_SEEDS} olmalı")
+    if not policies:
+        raise ValueError("en az bir politika gerekli")
+    cfg, g = _scenario(name, overrides)
+    runs = [run_once(g, cfg, p, cfg.seed + i)[1] for i in range(n_seeds) for p in policies]
+    summ = summarize(runs)
+    tests = []
+    for p in policies[1:]:
+        for field, _ in SUMMARY_FIELDS[:3]:
+            d, pv = paired_test(runs, policies[0], p, field)
+            tests.append({"base": policies[0], "other": p, "field": field,
+                          "mean_diff": d, "p_value": pv})
+    return clean({
+        "scenario": name, "policies": policies, "seeds": n_seeds, "first_seed": cfg.seed,
+        "fields": [{"id": f, "label": label} for f, label in SUMMARY_FIELDS],
+        "summary": {p: {f: {"mean": m, "ci": h} for f, (m, h) in s.items()}
+                    for p, s in summ.items()},
+        "tests": tests,
+        "runs": [r.as_dict() for r in runs],
+    })

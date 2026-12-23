@@ -43,7 +43,7 @@ class _Event:
 class Simulation:
     def __init__(self, g: nx.DiGraph, cfg: ScenarioConfig, calls: list[CallSpec], policy,
                  oracle: TravelTimeOracle | None = None, horizon_extra_h: float = 6.0,
-                 log: bool = False):
+                 log: bool = False, record: bool = False):
         self.g = g
         self.cfg = cfg
         self.policy = policy
@@ -61,6 +61,11 @@ class Simulation:
         self.decision_times: list[float] = []   # politikanın her kararı (s)
         self.dispatch_count = 0
         self.reroute_count = 0
+        # Arayüz için kayıt (bkz. sim/trace.py). Kapalıyken maliyeti yok.
+        self.record = record
+        self.trips_log: list[tuple] = []    # (araç, olay|None, yol, zamanlar)
+        self.state_log: list[tuple] = []    # (zaman, araç, durum adı)
+        self.event_log: list[tuple] = []    # (zaman, tür, araç|None, olay|None)
 
         for node, spec in place_stations(g, cfg.stations):
             for kind, n in spec.vehicles.items():
@@ -79,6 +84,14 @@ class Simulation:
         if self.log_enabled:
             self.log.append(f"[{self.now / 60:7.2f} dk] {msg}")
 
+    def _rec(self, kind: str, vid: int | None = None, iid: int | None = None) -> None:
+        if self.record:
+            self.event_log.append((self.now, kind, vid, iid))
+
+    def _rec_trip(self, v: Vehicle) -> None:
+        if self.record and v.trip is not None:
+            self.trips_log.append((v.id, v.incident_id, list(v.trip.path), list(v.trip.times)))
+
     def _set_state(self, v: Vehicle, state: VehicleState) -> None:
         busy_before = v.state != VehicleState.IDLE
         busy_after = state != VehicleState.IDLE
@@ -88,6 +101,8 @@ class Simulation:
             v.busy_time += self.now - v._busy_since
             v._busy_since = None
         v.state = state
+        if self.record:
+            self.state_log.append((self.now, v.id, state.name))
 
     # --------------------------------------------- politikaların kullandığı API
     def open_incidents(self) -> list[Incident]:
@@ -136,7 +151,8 @@ class Simulation:
             raise ValueError(f"{v} atanabilir değil")
         if inc.open_slots().get(v.kind, 0) <= 0:
             raise ValueError(f"{inc} için {v.kind.value} gereksinimi yok")
-        if v.state == VehicleState.RETURNING:
+        rerouted = v.state == VehicleState.RETURNING
+        if rerouted:
             self.reroute_count += 1
         start, t_start = v.position(self.now)
         path = self.oracle.path(start, inc.node)
@@ -145,6 +161,8 @@ class Simulation:
         v.trip = Trip.build(path, t_start, self.oracle.edge_time)
         v.incident_id = inc.id
         self._set_state(v, VehicleState.DISPATCHED)
+        self._rec_trip(v)
+        self._rec("REROUTE" if rerouted else "ASSIGN", v.id, inc.id)
         inc.assigned.setdefault(v.kind, []).append(v.id)
         if inc.first_dispatch is None:
             inc.first_dispatch = self.now
@@ -161,6 +179,7 @@ class Simulation:
                        created=self.now, requirements=dict(itype.requirements),
                        service_time=call.service_time)
         self.incidents[iid] = inc
+        self._rec("CALL", None, iid)
         self._say(f"Yeni çağrı: {inc}")
         return True
 
@@ -172,6 +191,7 @@ class Simulation:
         v.trip = None
         self._set_state(v, VehicleState.ON_SCENE)
         inc.arrivals[vid] = self.now
+        self._rec("ARRIVE", vid, iid)
         self._say(f"{v} olay yerinde: {inc}")
         if len(inc.arrivals) == inc.total_required:
             self._push(self.now + inc.service_time, "CLEAR", iid=iid)
@@ -180,6 +200,7 @@ class Simulation:
     def _on_clear(self, iid: int) -> bool:
         inc = self.incidents[iid]
         inc.resolved_at = self.now
+        self._rec("CLEAR", None, iid)
         self._say(f"Olay kapandı: {inc}")
         for vid in inc.arrivals:
             v = self.vehicles[vid]
@@ -187,6 +208,7 @@ class Simulation:
             path = self.oracle.path(v.node, v.home_node)
             v.trip = Trip.build(path, self.now, self.oracle.edge_time)
             self._set_state(v, VehicleState.RETURNING)
+            self._rec_trip(v)
             self._trip_seq[vid] += 1
             self._push(v.trip.end_time, "HOME", vid=vid, seq=self._trip_seq[vid])
         return True  # dönen araçlar artık atanabilir
@@ -198,4 +220,5 @@ class Simulation:
         v.node = v.home_node
         v.trip = None
         self._set_state(v, VehicleState.IDLE)
+        self._rec("HOME", vid, None)
         return False  # zaten RETURNING iken atanabilirdi; yeni bir fırsat yok

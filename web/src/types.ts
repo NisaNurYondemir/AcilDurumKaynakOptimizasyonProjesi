@@ -1,0 +1,102 @@
+// Python tarafındaki acil_dispatch/sim/trace.py çıktısının tipleri.
+
+export type VehicleKind = 'ambulance' | 'fire' | 'police'
+export type VehicleStateCode = 'IDLE' | 'DISPATCHED' | 'ON_SCENE' | 'RETURNING'
+export type EventKind = 'CALL' | 'ASSIGN' | 'REROUTE' | 'ARRIVE' | 'CLEAR' | 'HOME'
+
+export interface Network {
+  nodes: [number, number][] // [boylam, enlem]
+  node_ids: number[]
+  edges: [number, number, 0 | 1][] // [u, v, ana cadde mi]
+}
+
+export interface IncidentRec {
+  id: number
+  type: string
+  node: number
+  priority: 1 | 2 | 3 | 4
+  created: number
+  first_dispatch: number | null
+  resolved: number | null
+  service: number
+  requirements: Record<string, number>
+  assigned: Record<string, number[]>
+  arrivals: Record<string, number>
+}
+
+export interface Metrics {
+  policy: string
+  seed: number
+  calls: number
+  resolved: number
+  unserved: number
+  first_resp_mean_min: number | null
+  first_resp_p90_min: number | null
+  full_resp_mean_min: number | null
+  full_resp_p90_min: number | null
+  within_target_pct: number | null
+  critical_within_target_pct: number | null
+  queue_wait_mean_min: number | null
+  utilization_pct: number | null
+  reroutes: number
+  decision_ms_mean: number | null
+  shortest_path_searches: number
+}
+
+export interface Trace {
+  version: number
+  meta: {
+    scenario: string
+    policy: string
+    policy_description: string
+    seed: number
+    duration_s: number
+    end_s: number
+    target_response_min: number
+    synthetic_network: boolean
+  }
+  stations: { name: string; node: number; vehicles: Record<string, number> }[]
+  vehicles: { id: number; kind: VehicleKind; home: number }[]
+  incidents: IncidentRec[]
+  trips: [number, number | null, number[], number[]][]
+  states: [number, number, VehicleStateCode][]
+  events: [number, EventKind, number | null, number | null][]
+  metrics: Metrics
+}
+
+export interface ScenarioInfo {
+  id: string
+  name: string
+  description: string
+  seed: number
+  duration_h: number
+  target_response_min: number
+  network_kind: string
+  available: boolean
+  stations: { name: string; vehicles: Record<string, number> }[]
+  incident_types: { name: string; requirements: Record<string, number> }[]
+  trace_seeds?: number[]
+  compare_seeds?: number
+}
+
+export interface PolicyInfo {
+  id: string
+  description: string
+}
+
+export interface Overrides {
+  arrival_scale?: number
+  duration_h?: number
+  stations?: { vehicles: Record<string, number> }[]
+}
+
+export interface CompareResult {
+  scenario: string
+  policies: string[]
+  seeds: number
+  first_seed: number
+  fields: { id: string; label: string }[]
+  summary: Record<string, Record<string, { mean: number | null; ci: number | null }>>
+  tests: { base: string; other: string; field: string; mean_diff: number | null; p_value: number | null }[]
+  runs: Metrics[]
+}
