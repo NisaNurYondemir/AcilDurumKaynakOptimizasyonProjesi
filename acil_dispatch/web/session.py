@@ -68,7 +68,8 @@ class Session:
             raise ValueError(f"Bilinmeyen rota algoritması: {o['routing']}")
         calls = generate_calls(self.cfg, self.g, o["seed"]) if o["auto_calls"] else []
         self.sim = Simulation(self.g, self.cfg, calls, make_policy(o["policy"]),
-                              oracle=TravelTimeOracle(self.g), record=True, routing=o["routing"])
+                              oracle=TravelTimeOracle(self.g), record=True, routing=o["routing"],
+                              seed=o["seed"])
         self.rng = random.Random(o["seed"] + 7919)
         self.notes = []
         return self.state()
@@ -152,7 +153,7 @@ class Session:
     def vehicles(self) -> list[dict]:
         """Araç başına durum, son rotanın algoritması ve atandığı olay (v1: durum raporu)."""
         last = {}
-        for vid, _, _, _, info in self.sim.trips_log:
+        for vid, _, _, _, info, *_ in self.sim.recorded_trips:
             last[vid] = info
         out = []
         for v in self.sim.vehicles.values():
@@ -172,7 +173,7 @@ class Session:
         m = collect_metrics(sim, self.options["policy"], self.options["seed"]).as_dict()
         for v in sim.vehicles.values():
             v.busy_time, v._busy_since = saved[v.id]
-        infos = [t[4] for t in sim.trips_log if t[4] is not None]
+        infos = [t[4] for t in sim.recorded_trips if t[4] is not None]
         by_algo: dict[str, dict] = {}
         for i in infos:
             d = by_algo.setdefault(i.algorithm, {"trips": 0, "compute_ms": 0.0, "length_m": 0.0})

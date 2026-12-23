@@ -23,9 +23,7 @@ def test_record_does_not_change_results():
     g = build_network(cfg)
     _, a = run_once(g, cfg, "p1", cfg.seed)
     _, b = run_once(g, cfg, "p1", cfg.seed, record=True)
-    da, db = a.as_dict(), b.as_dict()
-    da.pop("decision_ms_mean"), db.pop("decision_ms_mean")
-    assert da == db
+    assert a.comparable() == b.comparable()
 
 
 def test_trace_is_consistent():
@@ -38,7 +36,7 @@ def test_trace_is_consistent():
         assert all(0 <= n < n_nodes for n in path)
         assert all(t2 >= t1 for t1, t2 in zip(times, times[1:]))
     # Her varış, o araca o olay için kaydedilmiş bir yolculuğun sonunda olur.
-    ends = {(vid, iid): times[-1] for vid, iid, _, times, *_ in tr["trips"] if iid is not None}
+    ends = {(t[0], t[1]): t[3][-1] for t in tr["trips"] if t[1] is not None and t[8] == "scene"}
     for inc in tr["incidents"]:
         for vid, t in inc["arrivals"].items():
             assert math.isclose(ends[(int(vid), inc["id"])], t, abs_tol=0.11)

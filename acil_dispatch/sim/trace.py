@@ -130,13 +130,24 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
             "requirements": {k.value: n for k, n in i.requirements.items()},
             "assigned": {k.value: ids for k, ids in i.assigned.items()},
             "arrivals": {str(vid): _r(t) for vid, t in i.arrivals.items()},
+            "transport": i.transport,
+            "hospital": i.hospital_id,
+            "hospital_arrival": _r(i.hospital_arrival),
+            "escalated": _r(i.escalated_at),
         } for i in sim.incidents.values()],
+        "hospitals": [{"id": h.id, "name": h.name, "node": index[h.node], "capacity": h.capacity,
+                       "specialties": list(h.specialties),
+                       "source": (sim.cfg.hospitals[h.id - 1].source if h.id - 1 < len(sim.cfg.hospitals) else "")}
+                      for h in getattr(sim, "hospitals", {}).values()],
+        # Devriye alanı olan araçlar (polis): oynatıcı "Devriyede" durumunu gösterir.
+        "patrol_vehicles": sorted(getattr(sim, "_patrol_nodes", {})),
         # Her yolculuk: [araç id, olay id veya null, [düğüm indeksleri], [zamanlar],
-        #                rota algoritması, hesap süresi (ms), genişletilen düğüm, uzunluk (m)]
+        #                rota algoritması, hesap süresi (ms), genişletilen düğüm, uzunluk (m),
+        #                amaç: scene | hospital | return | patrol]
         "trips": [[vid, iid, [index[n] for n in path], [_r(t) for t in times],
                    info.algorithm if info else None, _r(info.compute_ms, 3) if info else None,
-                   info.expanded if info else None, _r(info.length_m) if info else None]
-                  for vid, iid, path, times, info in sim.trips_log],
+                   info.expanded if info else None, _r(info.length_m) if info else None, purpose]
+                  for vid, iid, path, times, info, purpose in sim.recorded_trips],
         # Durum değişimleri: [zaman, araç id, durum kodu]
         "states": [[_r(t), vid, s] for t, vid, s in sim.state_log],
         # Günlük: [zaman, tür, araç id veya null, olay id veya null]

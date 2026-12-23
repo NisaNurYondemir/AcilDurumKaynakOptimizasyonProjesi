@@ -74,7 +74,7 @@ def test_routing_choice(routing):
     g = _latlon_grid()
     s = Session(RAW, g, routing=routing, seed=9)
     s.advance_by(2 * 3600)
-    algos = {t[4].algorithm for t in s.sim.trips_log if t[4]}
+    algos = {t[4].algorithm for t in s.sim.recorded_trips if t[4]}
     assert algos and (algos <= {"dijkstra", "astar", "greedy"} if routing == "auto" else algos <= {routing})
 
 
