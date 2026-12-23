@@ -34,8 +34,10 @@ def _to_simple_digraph(multi: nx.MultiDiGraph) -> nx.DiGraph:
     for u, v, d in multi.edges(data=True):
         tt = float(d["travel_time"])
         if not g.has_edge(u, v) or g[u][v]["travel_time"] > tt:
-            g.add_edge(u, v, length=float(d["length"]), travel_time=tt,
-                       highway=str(d.get("highway", "")))
+            attrs = dict(length=float(d["length"]), travel_time=tt, highway=str(d.get("highway", "")))
+            if d.get("geom_ll"):
+                attrs["geom_ll"] = d["geom_ll"]
+            g.add_edge(u, v, **attrs)
     g.graph["crs"] = multi.graph.get("crs")
     g.graph["source"] = "OpenStreetMap"
     return g
@@ -60,6 +62,11 @@ def load_osm_graph(center: tuple[float, float], dist_m: float = 3000,
     # Projeksiyondan önce enlem/boylamı sakla: harita ve elle çağrı için.
     for _, d in multi.nodes(data=True):
         d["lat"], d["lon"] = float(d["y"]), float(d["x"])
+    # Sadeleştirilmiş ağda bir kenar kıvrımlı bir sokağı temsil eder; çizim ve
+    # animasyon gerçek sokağı izlesin diye kıvrımlar (boylam, enlem) saklanır.
+    for _, _, d in multi.edges(data=True):
+        if "geometry" in d:
+            d["geom_ll"] = [(round(x, 7), round(y, 7)) for x, y in d["geometry"].coords]
     multi = ox.project_graph(multi)
     # En büyük güçlü bağlantılı bileşen: her düğümden her düğüme yol olsun.
     multi = ox.truncate.largest_component(multi, strongly=True)
@@ -169,7 +176,8 @@ def graph_to_json(g: nx.DiGraph) -> dict:
         "nodes": [[n, round(g.nodes[n]["x"], 2), round(g.nodes[n]["y"], 2),
                    round(g.nodes[n].get("lat", math.nan), 7), round(g.nodes[n].get("lon", math.nan), 7)]
                   for n in nodes],
-        "edges": [[u, v, round(d["length"], 2), round(d["travel_time"], 3), d.get("highway", "")]
+        "edges": [[u, v, round(d["length"], 2), round(d["travel_time"], 3), d.get("highway", ""),
+                   [list(p) for p in d["geom_ll"]] if d.get("geom_ll") else None]
                   for u, v, d in g.edges(data=True)],
     }
 
@@ -181,8 +189,11 @@ def graph_from_json(data: dict) -> nx.DiGraph:
         if lat is not None and lon is not None and not (math.isnan(lat) or math.isnan(lon)):
             attrs.update(lat=float(lat), lon=float(lon))
         g.add_node(n, **attrs)
-    for u, v, length, tt, hw in data["edges"]:
-        g.add_edge(u, v, length=float(length), travel_time=float(tt), highway=hw)
+    for u, v, length, tt, hw, *rest in data["edges"]:
+        attrs = dict(length=float(length), travel_time=float(tt), highway=hw)
+        if rest and rest[0]:
+            attrs["geom_ll"] = [tuple(p) for p in rest[0]]
+        g.add_edge(u, v, **attrs)
     g.graph["crs"] = data.get("crs")
     g.graph["source"] = data.get("source", "")
     g.graph["max_speed_mps"] = _max_speed(g)

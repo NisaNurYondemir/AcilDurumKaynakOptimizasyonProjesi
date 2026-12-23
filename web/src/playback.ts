@@ -48,6 +48,8 @@ export class Playback {
   private tripStarts = new Map<number, number[]>()
   private states = new Map<number, { t: number[]; s: VehicleStateCode[] }>()
   readonly eventTimes: number[]
+  // Kenar kıvrımları: "u-v" → u'dan v'ye [boylam, enlem] noktaları ve birikimli uzunluk oranları
+  private geoms = new Map<string, { pts: [number, number][]; cum: number[] }>()
 
   constructor(trace: Trace, net: Network) {
     this.trace = trace
@@ -67,6 +69,47 @@ export class Playback {
       st.s.push(s)
     }
     this.eventTimes = trace.events.map((e) => e[0])
+    for (const [u, v, , geom] of net.edges) {
+      if (!geom || geom.length < 3) continue
+      this.geoms.set(`${u}-${v}`, withCum(geom))
+      this.geoms.set(`${v}-${u}`, withCum([...geom].reverse()))
+    }
+  }
+
+  /** u→v kenarı üzerinde f (0..1) oranındaki nokta; kıvrım varsa sokağı izler. */
+  private along(u: number, v: number, f: number): [number, number] {
+    const g = this.geoms.get(`${u}-${v}`)
+    if (!g) {
+      const a = this.coord(u)
+      const b = this.coord(v)
+      return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+    }
+    const { pts, cum } = g
+    let i = 1
+    while (i < cum.length - 1 && cum[i] < f) i++
+    const span = cum[i] - cum[i - 1]
+    const k = span > 0 ? (f - cum[i - 1]) / span : 1
+    const a = pts[i - 1]
+    const b = pts[i]
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+  }
+
+  /** Kalan rota çizgisi: aracın konumundan, kenar kıvrımlarıyla. */
+  private routeFrom(pos: [number, number], path: number[], from: number, partialEdge: [number, number, number] | null): [number, number][] {
+    const out: [number, number][] = [pos]
+    if (partialEdge) {
+      const [u, v, f] = partialEdge
+      const g = this.geoms.get(`${u}-${v}`)
+      if (g) g.pts.forEach((p, j) => g.cum[j] > f && j < g.pts.length - 1 && out.push(p))
+    }
+    for (let j = from; j < path.length; j++) {
+      if (j > from) {
+        const g = this.geoms.get(`${path[j - 1]}-${path[j]}`)
+        if (g) for (let q = 1; q < g.pts.length - 1; q++) out.push(g.pts[q])
+      }
+      out.push(this.coord(path[j]))
+    }
+    return out
   }
 
   get end(): number {
@@ -89,20 +132,20 @@ export class Playback {
     const last = times.length - 1
     let pos: [number, number]
     let k: number
+    let partial: [number, number, number] | null = null
     if (t >= times[last]) {
       pos = this.coord(path[last])
       k = last
     } else {
       const i = Math.max(0, lastLE(times, t))
-      const a = this.coord(path[i])
-      const b = this.coord(path[i + 1])
       const span = times[i + 1] - times[i]
       const f = span > 0 ? (t - times[i]) / span : 1
-      pos = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
+      pos = this.along(path[i], path[i + 1], f)
+      partial = [path[i], path[i + 1], f]
       k = i + 1
     }
     const moving = t < times[last]
-    const remaining = moving && state === 'DISPATCHED' ? [pos, ...path.slice(k).map((n) => this.coord(n))] : null
+    const remaining = moving && state === 'DISPATCHED' ? this.routeFrom(pos, path, k, partial) : null
     return { id: vid, kind, state, pos, incident: state === 'DISPATCHED' || state === 'ON_SCENE' ? trip.incident : null, remaining }
   }
 
@@ -166,4 +209,15 @@ export function fmtClock(t: number): string {
   const m = Math.floor((s % 3600) / 60)
   const sec = s % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+}
+
+function withCum(pts: [number, number][]) {
+  const d = [0]
+  for (let i = 1; i < pts.length; i++) {
+    const dx = (pts[i][0] - pts[i - 1][0]) * Math.cos((pts[i][1] * Math.PI) / 180)
+    const dy = pts[i][1] - pts[i - 1][1]
+    d.push(d[i - 1] + Math.hypot(dx, dy))
+  }
+  const total = d[d.length - 1] || 1
+  return { pts, cum: d.map((x) => x / total) }
 }

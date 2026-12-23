@@ -7,7 +7,7 @@ export type EventKind = 'CALL' | 'ASSIGN' | 'REROUTE' | 'ARRIVE' | 'CLEAR' | 'HO
 export interface Network {
   nodes: [number, number][] // [boylam, enlem]
   node_ids: number[]
-  edges: [number, number, 0 | 1][] // [u, v, ana cadde mi]
+  edges: [number, number, 0 | 1, [number, number][] | null][] // [u, v, ana cadde mi, kıvrımlar (u→v)]
 }
 
 export interface IncidentRec {

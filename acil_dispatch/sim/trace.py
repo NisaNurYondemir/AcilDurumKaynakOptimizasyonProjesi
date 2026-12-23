@@ -24,7 +24,14 @@ TRACE_VERSION = 1
 
 
 def node_lonlat(g: nx.DiGraph, anchor: tuple[float, float] = DEFAULT_ANCHOR) -> dict:
-    """Düğüm → (boylam, enlem). Projeksiyonlu OSM ağında pyproj, sentetikte yerel düzlem."""
+    """Düğüm → (boylam, enlem).
+
+    Gerçek ağ düğümlerinde indirme sırasında saklanan enlem/boylam kullanılır
+    (tarayıcıda pyproj yok). Yoksa projeksiyonlu ağda pyproj, sentetik ağda
+    yerel düzlem.
+    """
+    if g.number_of_nodes() and all("lat" in d and "lon" in d for _, d in g.nodes(data=True)):
+        return {n: (d["lon"], d["lat"]) for n, d in g.nodes(data=True)}
     crs = g.graph.get("crs")
     xs = {n: d["x"] for n, d in g.nodes(data=True)}
     ys = {n: d["y"] for n, d in g.nodes(data=True)}
@@ -51,7 +58,11 @@ def _r(x: float, nd: int = 1):
 
 
 def network_geometry(g: nx.DiGraph) -> dict:
-    """Ağın düğümleri ve (yönsüz tekilleştirilmiş) kenarları; oynatıcı ve harita için."""
+    """Ağın düğümleri ve (yönsüz tekilleştirilmiş) kenarları; oynatıcı ve harita için.
+
+    Kenar: [u, v, ana cadde mi, kıvrımlar]. Kıvrımlar (varsa) u'dan v'ye
+    [boylam, enlem] listesidir; gerçek ağda sokağın şeklini verir.
+    """
     ll = node_lonlat(g)
     nodes = sorted(g.nodes)
     index = {n: i for i, n in enumerate(nodes)}
@@ -62,7 +73,14 @@ def network_geometry(g: nx.DiGraph) -> dict:
             continue
         seen.add(key)
         fast = d["length"] / d["travel_time"] > 40 / 3.6 if d["travel_time"] > 0 else False
-        edges.append([key[0], key[1], 1 if fast else 0])
+        geom = d.get("geom_ll")
+        if geom is None and g.has_edge(v, u):
+            rg = g[v][u].get("geom_ll")
+            geom = list(reversed(rg)) if rg else None
+        if geom is not None and index[u] != key[0]:
+            geom = list(reversed(geom))
+        edges.append([key[0], key[1], 1 if fast else 0,
+                      [[round(x, 6), round(y, 6)] for x, y in geom] if geom else None])
     return {
         "nodes": [[round(ll[n][0], 6), round(ll[n][1], 6)] for n in nodes],
         "node_ids": nodes,
@@ -98,7 +116,7 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
             "duration_s": sim.cfg.duration_s,
             "end_s": _r(sim.now),
             "target_response_min": sim.cfg.target_response_min,
-            "synthetic_network": sim.g.graph.get("crs") is None,
+            "synthetic_network": not all("lat" in d for _, d in sim.g.nodes(data=True)),
         },
         "stations": [{"name": names.get(n, ""), **st} for n, st in stations.items()],
         "vehicles": [{"id": v.id, "kind": v.kind.value, "home": index[v.home_node]}

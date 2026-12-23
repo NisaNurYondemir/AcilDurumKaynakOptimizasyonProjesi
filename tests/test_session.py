@@ -105,3 +105,19 @@ def test_browser_bridge():
     assert st["now"] == 900
     with pytest.raises(ValueError):
         browser.call("yok")
+
+
+def test_real_network_geometry_uses_stored_latlon():
+    """Tarayıcıda pyproj yok: harita koordinatları düğümdeki enlem/boylamdan gelmeli."""
+    from pathlib import Path
+    from acil_dispatch.network.graph import load_graph_json
+    from acil_dispatch.sim.trace import network_geometry
+    path = Path(__file__).resolve().parents[1] / "data/networks/istanbul_1km.json"
+    if not path.exists():
+        pytest.skip("İstanbul ağı yok")
+    g = load_graph_json(path)
+    geo = network_geometry(g)
+    lons = [p[0] for p in geo["nodes"]]
+    lats = [p[1] for p in geo["nodes"]]
+    # v1 merkezi (41.0082, 28.9784) ağın içinde olmalı
+    assert min(lats) < 41.0082 < max(lats) and min(lons) < 28.9784 < max(lons)

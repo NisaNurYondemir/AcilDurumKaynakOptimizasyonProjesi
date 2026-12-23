@@ -52,10 +52,10 @@ function style(basemap: boolean, dark: boolean): StyleSpecification {
 function roadsFC(net: Network): FC {
   return {
     type: 'FeatureCollection',
-    features: net.edges.map(([u, v, main]) => ({
+    features: net.edges.map(([u, v, main, geom]) => ({
       type: 'Feature',
       properties: { main },
-      geometry: { type: 'LineString', coordinates: [net.nodes[u], net.nodes[v]] },
+      geometry: { type: 'LineString', coordinates: geom && geom.length > 1 ? geom : [net.nodes[u], net.nodes[v]] },
     })),
   }
 }
