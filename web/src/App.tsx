@@ -264,8 +264,8 @@ export default function App() {
           </span>
         ))}
         <span>
-          <span className="dot ring" />
-          İstasyon
+          <span className="dot square" />
+          İstasyon (örnek konum)
         </span>
         <span>
           <span className="dot" style={{ background: '#ec4647' }} />
@@ -579,6 +579,7 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
 
       <section>
         <h3>İstasyonlar ve araçlar</h3>
+        {scenario.network_kind !== 'grid' && <p className="hint">İstasyon konumları örnektir, gerçek 112, itfaiye ve karakol adresleri değildir.</p>}
         <table className="stations">
           <tbody>
             {scenario.stations.map((s, i) => (
