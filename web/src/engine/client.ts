@@ -49,6 +49,8 @@ export const engine = {
   advanceBy: (seconds: number) => send<SessionState>('advance_by', { seconds }),
   addCall: (lat: number, lon: number, priority: number, type_name?: string) =>
     send<SessionState>('add_call', { lat, lon, priority, type_name }),
+  closeRoad: (lat: number, lon: number, minutes: number | null) => send<SessionState>('close_road', { lat, lon, minutes }),
+  reopenRoad: (u: number, v: number) => send<SessionState>('reopen_road', { u, v }),
   addTestPoints: () => send<SessionState>('add_test_points'),
   setPolicy: (policy: string) => send<SessionState>('set_policy', { policy }),
   setRouting: (routing: string) => send<SessionState>('set_routing', { routing }),

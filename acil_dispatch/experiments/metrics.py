@@ -31,6 +31,7 @@ class RunMetrics:
     escalations: int = 0                    # ekip varınca büyüyen olay
     patrol_dispatches: int = 0              # devriyeden doğrudan atama
     partial_starts: int = 0                 # ekip tamamlanmadan işe başlanan olay
+    closure_reroutes: int = 0               # kapanan yol yüzünden rotası değişen araç
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -81,7 +82,7 @@ def collect_metrics(sim, policy_name: str, seed: int) -> RunMetrics:
         utilization_pct=100.0 * util,
         reroutes=sim.reroute_count,
         decision_ms_mean=1000.0 * _mean(sim.decision_times),
-        shortest_path_searches=sim.oracle.searches,
+        shortest_path_searches=getattr(sim, "oracle_searches", sim.oracle.searches),
         transports=sum(i.hospital_arrival is not None for i in incs),
         call_to_hospital_mean_min=_mean([i.hospital_arrival - i.created for i in incs
                                          if i.hospital_arrival is not None]) / 60,
@@ -90,6 +91,7 @@ def collect_metrics(sim, policy_name: str, seed: int) -> RunMetrics:
         escalations=getattr(sim, "escalations", 0),
         patrol_dispatches=getattr(sim, "patrol_dispatches", 0),
         partial_starts=getattr(sim, "partial_starts", 0),
+        closure_reroutes=getattr(sim, "closure_reroutes", 0),
     )
 
 

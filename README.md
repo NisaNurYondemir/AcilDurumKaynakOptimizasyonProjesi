@@ -104,6 +104,18 @@ v1/             geçen yılın notebook'u ve raporu
   ek araçlar geri çağrılır. Bu kural, araçların birbirini bekleyip kilitlendiği (hold-and-wait) durumu önler.
 - Bu davranışlar ayrı bir rastgele sayı akışından çekilir; aynı tohum, eski çağrı dizisini değiştirmeden üretir.
 
+### Trafik ve yol kapatma
+
+- **Saate bağlı trafik:** ana caddeler (serbest akış > 40 km/s) ve ara sokaklar için ayrı saatlik hız çarpanları
+  (`traffic: {preset: istanbul, start_hour: 12}`). Bütün yollar aynı oranda yavaşlasaydı en kısa yollar hiç değişmezdi;
+  yoğun saatte ana cadde ara sokaktan çok daha fazla yavaşladığı için rotalar ara sokaklara kayabilir. Atama ve rotalar
+  o anın trafiğiyle hesaplanır; A* sezgiseli o saatin en yüksek hızına göre kabul edilebilir kalır. İstanbul senaryosu
+  öğlen başlar; Ayarlar'dan başlangıç saati (ör. 07 sabah, 17 akşam zirvesi) seçilebilir veya trafik kapatılabilir.
+- **Yol kapatma:** haritada yola dokunup "Yolu kapat" (30 dk, 60 dk, süresiz) ya da yapılandırmada planlı kapatma
+  (`closures: [{latlon, start_min, duration_min}]`). Rotası o yoldan geçen araçlar bir sonraki kavşakta yeni rotaya geçer.
+  Bir noktayı tamamen ulaşılamaz bırakacak kapatma (ör. çıkmaz sokağın tek girişi) reddedilir. Kapatma yalnızca o
+  simülasyonun ağ kopyasını değiştirir.
+
 ### Atama politikaları
 
 | Kod | Politika | Fikir |

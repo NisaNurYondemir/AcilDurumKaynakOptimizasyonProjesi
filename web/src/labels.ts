@@ -53,7 +53,16 @@ export const EVENT_LABEL: Record<EventKind, string> = {
   TRANSPORT: 'Hastaneye nakil',
   HOSPITAL: 'Hastaneye vardı',
   HANDOVER: 'Hasta devredildi',
+  CLOSE: 'Yol kapatıldı',
+  REOPEN: 'Yol açıldı',
+  DETOUR: 'Kapanan yol, yeni rota',
 }
+
+// Trafik yoğunluğu renkleri (hız çarpanına göre): akıcı, yoğun, çok yoğun.
+export function trafficColor(f: number): string {
+  return f >= 0.85 ? '#2f9e44' : f >= 0.6 ? '#f2a600' : '#e03131'
+}
+export const CLOSED_COLOR = '#e03131'
 
 // Politika renkleri: kategorik palet sırası (varlığa sabit, sıraya değil).
 const POLICY_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']

@@ -22,6 +22,9 @@ export type EventKind =
   | 'TRANSPORT'
   | 'HOSPITAL'
   | 'HANDOVER'
+  | 'CLOSE'
+  | 'REOPEN'
+  | 'DETOUR'
 export type TripPurpose = 'scene' | 'hospital' | 'return' | 'patrol'
 
 export interface Network {
@@ -80,6 +83,7 @@ export interface Metrics {
   escalations?: number
   patrol_dispatches?: number
   partial_starts?: number
+  closure_reroutes?: number
 }
 
 export interface Trace {
@@ -101,6 +105,10 @@ export interface Trace {
   trips: [number, number | null, number[], number[], string | null, number | null, number | null, number | null, TripPurpose?][]
   hospitals?: HospitalRec[]
   patrol_vehicles?: number[]
+  // Yol kapatmaları: [u, v (düğüm indeksi), başlangıç, bitiş veya null, yol adı]
+  closures?: [number, number, number, number | null, string][]
+  // Saatlik [ana cadde, ara sokak] hız çarpanları; trafik yoksa null
+  traffic?: [number, number][] | null
   states: [number, number, VehicleStateCode][]
   events: [number, EventKind, number | null, number | null][]
   metrics: Metrics
@@ -114,6 +122,7 @@ export interface ScenarioInfo {
   duration_h: number
   target_response_min: number
   network_kind: string
+  traffic?: { preset: string; start_hour: number } | null
   available: boolean
   stations: { name: string; vehicles: Record<string, number>; source?: string }[]
   incident_types: { name: string; requirements: Record<string, number> }[]
@@ -130,6 +139,8 @@ export interface Overrides {
   arrival_scale?: number
   duration_h?: number
   stations?: { vehicles: Record<string, number> }[]
+  // Trafik: başlangıç saati (0–23) veya null (trafik yok). Verilmezse senaryonun ayarı.
+  traffic?: number | null
 }
 
 export interface CompareResult {

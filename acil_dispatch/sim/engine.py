@@ -23,6 +23,11 @@ Araç tiplerinin yaşam döngüsü (gerçekçi davranışlar):
 kapasitesi doluysa ambulans sırada bekler ve bu sürede atanamaz.
 Bazı olaylar ekip varınca büyür (ör. yangın yayılır) ve ek araç ister.
 
+Trafik ve yol kapatma: ``traffic`` verilirse kenar süreleri saate göre
+değişir (ana caddeler yoğun saatte ara sokaklardan çok yavaşlar); kararlar
+ve rotalar o anın trafiğine göre verilir. ``close_road`` bir yolu kapatır:
+rotası o yoldan geçen araçlar bir sonraki kavşakta yeni rotaya geçer.
+
 Eksik ekip kuralı: ilk araç vardıktan sonra ekip ``partial_start_min``
 dakika içinde tamamlanmazsa olay yerindekiler işe başlar, yoldaki diğer
 araçlar geri çağrılır. Bu kural olmadan basit politikalar kilitlenebilir:
@@ -50,6 +55,7 @@ import networkx as nx
 from ..model import Hospital, Incident, Trip, Vehicle, VehicleKind, VehicleState
 from ..network import TravelTimeOracle
 from ..network.shortest_path import astar, greedy_best_first, shortest_path_dijkstra
+from ..network.traffic import TrafficModel, heuristic_for
 from .scenario import CallSpec, ScenarioConfig, place_stations
 
 
@@ -88,9 +94,16 @@ class Simulation:
                  log: bool = False, record: bool = False, routing: str = "oracle",
                  seed: int = 0):
         self.g = g
+        self.base_g = g
         self.cfg = cfg
         self.policy = policy
-        self.oracle = oracle or TravelTimeOracle(g)
+        self.traffic = TrafficModel.from_config(cfg.extra.get("traffic"))
+        self.weight = "travel_time"
+        self._oracles: dict[str, TravelTimeOracle] = {"travel_time": oracle or TravelTimeOracle(g)}
+        self._retired_searches = 0
+        self.closed: dict[tuple, dict] = {}      # kapalı kenar → özgün kenar verisi
+        self.closure_log: list[list] = []        # [u, v, başlangıç, bitiş|None, ad]
+        self.closure_reroutes = 0
         self.now = 0.0
         self.end_time = cfg.duration_s + horizon_extra_h * 3600.0
         self.types = {t.name: t for t in cfg.incident_types}
@@ -144,6 +157,28 @@ class Simulation:
             self._start_patrol(self.vehicles[vid])
         for c in calls:
             self._push(c.time, "CALL", call=c)
+        for k, c in enumerate(cfg.extra.get("closures", []) or []):
+            self._push(float(c.get("start_min", 0)) * 60.0, "SCHEDULED_CLOSE", index=k)
+
+    # ------------------------------------------------------------ ağ durumu
+    @property
+    def oracle(self) -> TravelTimeOracle:
+        o = self._oracles.get(self.weight)
+        if o is None:
+            o = self._oracles[self.weight] = TravelTimeOracle(self.g, weight=self.weight)
+        return o
+
+    @property
+    def oracle_searches(self) -> int:
+        return self._retired_searches + sum(o.searches for o in self._oracles.values())
+
+    def _update_traffic(self) -> None:
+        if self.traffic is not None:
+            self.weight = self.traffic.weight_at(self.g, self.now)
+
+    def _reset_oracles(self) -> None:
+        self._retired_searches += sum(o.searches for o in self._oracles.values())
+        self._oracles = {}
 
     # ------------------------------------------------------------ yardımcılar
     def _push(self, t: float, kind: str, **data) -> None:
@@ -214,7 +249,11 @@ class Simulation:
             best = None
             for name in names:
                 t0 = time.perf_counter()
-                res = ROUTERS[name](self.g, start, goal)
+                if name == "dijkstra":
+                    res = ROUTERS[name](self.g, start, goal, weight=self.weight)
+                else:
+                    res = ROUTERS[name](self.g, start, goal, weight=self.weight,
+                                        heuristic=heuristic_for(self.g, self.weight, goal))
                 ms = 1000 * (time.perf_counter() - t0)
                 if res.found and (best is None or res.cost < best[0].cost):
                     best = (res, name, ms)
@@ -225,6 +264,128 @@ class Simulation:
         length = sum(self.g[a][b].get("length", 0.0) for a, b in zip(path, path[1:]))
         self.trip_infos.append(TripInfo(algo, ms, expanded, length))
         return path
+
+    def _schedule_trip(self, v: Vehicle, kind: str, purpose: str, **data) -> None:
+        """Yolculuğun bitiş olayını kuyruğa koyar; eski olaylar sıra numarasıyla geçersizleşir."""
+        self._trip_seq[v.id] += 1
+        v._trip_end = (kind, purpose, data)
+        self._push(v.trip.end_time, kind, vid=v.id, seq=self._trip_seq[v.id], **data)
+
+    # ------------------------------------------------------------ yol kapatma
+    def close_road(self, u, v, minutes: float | None = None, both: bool = True,
+                   name: str = "") -> list[tuple]:
+        """u–v yolunu kapatır (varsayılan: iki yön). ``minutes`` sonra yeniden açar.
+
+        Kapatma ağı ikiye bölecekse (bir noktaya hiç ulaşılamayacaksa) reddedilir.
+        Rotası kapanan yoldan geçen araçlar bulundukları kenarın sonunda yeni
+        rotaya geçer. Kapatılan kenarları döndürür.
+        """
+        edges = [(u, v)] + ([(v, u)] if both else [])
+        edges = [e for e in edges if self.g.has_edge(*e) and e not in self.closed]
+        if not edges:
+            raise ValueError("Kapatılacak açık yol yok")
+        trial = self.g.copy() if self.g is self.base_g else self.g
+        saved = {e: dict(trial[e[0]][e[1]]) for e in edges}
+        trial.remove_edges_from(edges)
+        if not nx.is_strongly_connected(trial):
+            if trial is self.g:
+                for e, d in saved.items():
+                    trial.add_edge(*e, **d)
+            raise ValueError("Bu yol kapatılırsa bazı noktalara hiç ulaşılamaz; kapatılmadı")
+        self.g = trial
+        self.closed.update(saved)
+        self._reset_oracles()
+        self._update_traffic()
+        until = None if minutes is None else self.now + float(minutes) * 60.0
+        self.closure_log.append([u, v, self.now, until, name])
+        self._rec("CLOSE")
+        self._say(f"Yol kapatıldı: {u}–{v}" + (f" ({minutes:.0f} dk)" if minutes else ""))
+        if until is not None:
+            self._push(until, "REOPEN", edges=edges)
+        self._reroute_around(set(edges))
+        self._dispatch()
+        return edges
+
+    def _on_scheduled_close(self, index: int) -> bool:
+        c = self.cfg.extra["closures"][index]
+        u, v = self.nearest_edge(c)
+        try:
+            self.close_road(u, v, minutes=c.get("duration_min"), name=c.get("name", ""))
+        except ValueError as e:
+            self._say(f"Planlı kapatma yapılamadı: {e}")
+        return False
+
+    def nearest_edge(self, spec: dict) -> tuple:
+        """Yapılandırmadaki konuma en yakın yol (kenar orta noktası).
+
+        ``latlon: [enlem, boylam]`` (gerçek ağ), ``at: [fx, fy]`` (göreli konum)
+        veya doğrudan ``nodes: [u, v]``.
+        """
+        g = self.base_g
+        if "nodes" in spec:
+            u, v = spec["nodes"]
+            return u, v
+        from ..network import graph as netgraph
+        if "latlon" in spec:
+            lat, lon = spec["latlon"]
+            best = min(((u, v) for u, v in g.edges()),
+                       key=lambda e: netgraph.haversine_m(lat, lon,
+                                                          (g.nodes[e[0]]["lat"] + g.nodes[e[1]]["lat"]) / 2,
+                                                          (g.nodes[e[0]]["lon"] + g.nodes[e[1]]["lon"]) / 2))
+            return best
+        xs = [d["x"] for _, d in g.nodes(data=True)]
+        ys = [d["y"] for _, d in g.nodes(data=True)]
+        fx, fy = spec["at"]
+        px = min(xs) + fx * (max(xs) - min(xs))
+        py = min(ys) + fy * (max(ys) - min(ys))
+        return min(((u, v) for u, v in g.edges()),
+                   key=lambda e: ((g.nodes[e[0]]["x"] + g.nodes[e[1]]["x"]) / 2 - px) ** 2
+                   + ((g.nodes[e[0]]["y"] + g.nodes[e[1]]["y"]) / 2 - py) ** 2)
+
+    def reopen_road(self, u, v) -> list[tuple]:
+        edges = [e for e in ((u, v), (v, u)) if e in self.closed]
+        return self._reopen(edges)
+
+    def _on_reopen(self, edges) -> bool:
+        self._reopen([e for e in edges if e in self.closed])
+        return False
+
+    def _reopen(self, edges) -> list[tuple]:
+        if not edges:
+            return []
+        for e in edges:
+            self.g.add_edge(*e, **self.closed.pop(e))
+        for rec in self.closure_log:
+            if rec[3] is None or rec[3] > self.now:
+                if (rec[0], rec[1]) in edges or (rec[1], rec[0]) in edges:
+                    rec[3] = self.now
+        self._reset_oracles()
+        self._update_traffic()
+        self._rec("REOPEN")
+        self._say(f"Yol yeniden açıldı: {edges[0][0]}–{edges[0][1]}")
+        return edges
+
+    def _reroute_around(self, closed: set) -> None:
+        for v in self.vehicles.values():
+            if v.trip is None or getattr(v, "_trip_end", None) is None:
+                continue
+            if v.state in (VehicleState.IDLE, VehicleState.ON_SCENE, VehicleState.AT_HOSPITAL):
+                continue
+            if v.trip.end_time <= self.now:
+                continue
+            start, t_start = v.position(self.now)
+            path = v.trip.path
+            k = path.index(start) if start in path else 0
+            if not any((a, b) in closed for a, b in zip(path[k:], path[k + 1:])):
+                continue
+            goal = path[-1]
+            new_path = self._route(start, goal)
+            v.trip = Trip.build(new_path, t_start, self.oracle.edge_time)
+            kind, purpose, data = v._trip_end
+            self._rec_trip(v, purpose)
+            self._schedule_trip(v, kind, purpose, **data)
+            self.closure_reroutes += 1
+            self._rec("DETOUR", v.id, v.incident_id)
 
     # --------------------------------------------- politikaların kullandığı API
     def open_incidents(self) -> list[Incident]:
@@ -252,6 +413,7 @@ class Simulation:
 
     def _process(self, ev: _Event) -> None:
         self.now = ev.time
+        self._update_traffic()
         changed = getattr(self, f"_on_{ev.kind.lower()}")(**ev.data)
         if changed:
             self._dispatch()
@@ -346,14 +508,13 @@ class Simulation:
             raise RuntimeError(f"{start} → {inc.node} yolu yok")
         v.trip = Trip.build(path, t_start, self.oracle.edge_time)
         v.incident_id = inc.id
-        self._trip_seq[v.id] += 1   # eski devriye/dönüş olayları geçersiz
         self._set_state(v, VehicleState.DISPATCHED)
         self._rec_trip(v, "scene")
         self._rec("REROUTE" if rerouted else "ASSIGN", v.id, inc.id)
         inc.assigned.setdefault(v.kind, []).append(v.id)
         if inc.first_dispatch is None:
             inc.first_dispatch = self.now
-        self._push(v.trip.end_time, "ARRIVE", vid=v.id, iid=inc.id, seq=self._trip_seq[v.id])
+        self._schedule_trip(v, "ARRIVE", "scene", iid=inc.id)
         self.dispatch_count += 1
         self._say(f"{v} → {inc}, tahmini varış {(v.trip.end_time - self.now) / 60:.1f} dk")
 
@@ -458,8 +619,7 @@ class Simulation:
         v.trip = Trip.build(path, t_start, self.oracle.edge_time)
         self._set_state(v, VehicleState.RETURNING)
         self._rec_trip(v, "return")
-        self._trip_seq[v.id] += 1
-        self._push(v.trip.end_time, "HOME", vid=v.id, seq=self._trip_seq[v.id])
+        self._schedule_trip(v, "HOME", "return")
 
     # -------------------------------------------------------------- hastane
     def choose_hospital(self, node, specialty: str | None) -> Hospital:
@@ -488,9 +648,7 @@ class Simulation:
         self._set_state(v, VehicleState.TRANSPORTING)
         self._rec_trip(v, "hospital")
         self._rec("TRANSPORT", v.id, inc.id)
-        self._trip_seq[v.id] += 1
-        self._push(v.trip.end_time, "HOSPITAL", vid=v.id, iid=inc.id, hid=h.id,
-                   seq=self._trip_seq[v.id])
+        self._schedule_trip(v, "HOSPITAL", "hospital", iid=inc.id, hid=h.id)
         self._say(f"{v} hastayı {h.name} hastanesine götürüyor")
 
     def _on_hospital(self, vid: int, iid: int, hid: int, seq: int) -> bool:
@@ -542,8 +700,7 @@ class Simulation:
         v.trip = Trip.build(path, t_start + dwell, self.oracle.edge_time)
         self._set_state(v, VehicleState.PATROLLING)
         self._rec_trip(v, "patrol")
-        self._trip_seq[v.id] += 1
-        self._push(v.trip.end_time, "PATROL", vid=v.id, seq=self._trip_seq[v.id])
+        self._schedule_trip(v, "PATROL", "patrol")
 
     def _on_patrol(self, vid: int, seq: int) -> bool:
         if seq != self._trip_seq[vid]:
@@ -556,8 +713,7 @@ class Simulation:
             v.trip = Trip.build(path, self.now, self.oracle.edge_time)
             self._set_state(v, VehicleState.RETURNING)
             self._rec_trip(v, "return")
-            self._trip_seq[vid] += 1
-            self._push(v.trip.end_time, "HOME", vid=vid, seq=self._trip_seq[vid])
+            self._schedule_trip(v, "HOME", "return")
             return False
         self._start_patrol(v)
         return False

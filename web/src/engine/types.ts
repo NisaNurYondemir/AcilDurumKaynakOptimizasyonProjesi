@@ -3,6 +3,8 @@ import type { Trace, VehicleKind, VehicleStateCode } from '../types'
 export interface SessionState {
   now: number
   next_event: number | null
+  // O anki trafik: saat ve hız çarpanları (1 = serbest akış). Trafik yoksa null.
+  traffic_now?: { hour: number; arterial: number; local: number } | null
   end: number
   duration_s: number
   options: { policy: string; routing: string; seed: number; auto_calls: boolean }

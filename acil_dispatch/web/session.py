@@ -34,6 +34,11 @@ V1_TEST_POINTS = [
     (40.9929, 29.0244, "Kadıköy", 4),
 ]
 
+# OSM yol sınıflarının Türkçe adları (yol kapatma mesajı için).
+ROAD_KIND = {"motorway": "otoyol", "trunk": "ana yol", "primary": "ana cadde", "secondary": "cadde",
+             "tertiary": "cadde", "residential": "sokak", "living_street": "sokak",
+             "unclassified": "sokak", "service": "servis yolu"}
+
 # Haritadan bu kadar uzak bir nokta "harita dışında" sayılır (uyarı verilir).
 OFF_MAP_M = 150.0
 
@@ -135,6 +140,39 @@ class Session:
             self.add_call(lat, lon, prio, label=name)
         return self.state()
 
+    # ------------------------------------------------------------ yol kapatma
+    def close_road(self, lat: float, lon: float, minutes: float | None = None) -> dict:
+        """Haritada tıklanan noktaya en yakın yolu (iki yön) kapatır.
+
+        ``minutes`` verilirse yol o kadar sonra kendiliğinden açılır. Kapatma
+        bazı noktalara ulaşımı tamamen keserse reddedilir (ValueError).
+        """
+        if not netgraph.has_latlon(self.g):
+            raise ValueError("Bu ağda enlem/boylam yok")
+        u, v = self.sim.nearest_edge({"latlon": [float(lat), float(lon)]})
+        name = self.g[u][v].get("name") or ""
+        if isinstance(name, list):
+            name = ", ".join(map(str, name))
+        if not name:
+            hw = self.g[u][v].get("highway", "")
+            hw = hw[0] if isinstance(hw, list) else hw
+            name = ROAD_KIND.get(str(hw).replace("_link", ""), "")
+        before = self.sim.closure_reroutes
+        self.sim.close_road(u, v, minutes=None if minutes in (None, 0) else float(minutes), name=str(name))
+        n = self.sim.closure_reroutes - before
+        what = name[:1].upper() + name[1:] if name else "Yol"
+        dur = f" {float(minutes):.0f} dakikalığına" if minutes else ""
+        self._note(f"{what}{dur} kapatıldı" + (f"; {n} araç yeni rotaya geçti" if n else ""))
+        return self.state()
+
+    def reopen_road(self, u: int, v: int) -> dict:
+        """Kapalı yolu açar. ``u``, ``v`` kayıttaki düğüm indeksleridir."""
+        a, b = self.nodes[int(u)], self.nodes[int(v)]
+        if not self.sim.reopen_road(a, b):
+            raise ValueError("Bu yol zaten açık")
+        self._note("Yol yeniden açıldı")
+        return self.state()
+
     # ------------------------------------------------------------ raporlar
     def _note(self, text: str, **extra) -> None:
         self.notes.append({"t": round(self.sim.now, 1), "text": text, **extra})
@@ -205,9 +243,17 @@ class Session:
                 "pending_calls": len(sim.open_incidents()),
             },
             "notes": self.notes[-20:],
+            "traffic_now": self._traffic_now(),
         })
 
     # ------------------------------------------------------------ yardımcılar
+    def _traffic_now(self) -> dict | None:
+        t = self.sim.traffic
+        if t is None:
+            return None
+        fa, fl = t.factors(self.sim.now)
+        return {"hour": (t.start_hour + int(self.sim.now // 3600)) % 24, "arterial": fa, "local": fl}
+
     def network(self) -> dict:
         return network_geometry(self.g)
 

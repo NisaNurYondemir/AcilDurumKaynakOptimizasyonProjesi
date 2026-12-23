@@ -31,7 +31,8 @@ def session_new(scenario: str, policy: str = "p1", routing: str = "dijkstra",
 
 
 SESSION_METHODS = {"state", "step", "advance_to", "advance_by", "add_call", "add_test_points",
-                   "set_policy", "set_routing", "reset", "report", "queue", "vehicles"}
+                   "set_policy", "set_routing", "reset", "report", "queue", "vehicles",
+                   "close_road", "reopen_road"}
 
 
 def call(method: str, args_json: str = "{}") -> str:
