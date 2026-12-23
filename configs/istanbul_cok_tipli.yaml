@@ -5,7 +5,8 @@
 # kaydı yok; ambulanslar alandaki iki hastaneden çıkar. v1'in 1 km'lik tek
 # merkezli senaryosu istanbul_v1.yaml'da olduğu gibi duruyor.
 # Gerçekçi davranışlar: ambulans hastayı hastaneye götürür, polis devriye gezer,
-# itfaiye istasyonuna döner, yangın büyüyüp ek itfaiye isteyebilir.
+# itfaiye istasyonuna döner, yangın büyüyüp ek itfaiye isteyebilir. Trafik saate
+# göre değişir; haritadan yol kapatılabilir.
 name: istanbul_cok_tipli
 seed: 3000
 duration_h: 3
@@ -78,6 +79,14 @@ turnout_s: default
 # Hastanede hasta devri (dakika, lognormal).
 handover_mean_min: 12
 handover_sd_min: 4
+
+# Saate bağlı trafik (İstanbul profili): yoğun saatte ana caddeler ara sokaklardan
+# çok daha fazla yavaşlar, rotalar ve atamalar o anın trafiğine göre yapılır.
+# Simülasyon öğlen 12:00'de başlar; Ayarlar'dan sabah (07) veya akşam (17)
+# zirvesi seçilebilir ya da trafik kapatılabilir.
+traffic:
+  preset: istanbul
+  start_hour: 12
 
 arrivals_per_hour: 12
 

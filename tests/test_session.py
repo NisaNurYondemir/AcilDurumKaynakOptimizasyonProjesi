@@ -121,3 +121,38 @@ def test_real_network_geometry_uses_stored_latlon():
     lats = [p[1] for p in geo["nodes"]]
     # v1 merkezi (41.0082, 28.9784) ağın içinde olmalı
     assert min(lats) < 41.0082 < max(lats) and min(lons) < 28.9784 < max(lons)
+
+
+def test_close_and_reopen_road_from_map():
+    """Haritadan yol kapatma: süreli kapatma kayda düşer, kendiliğinden ya da elle açılır."""
+    g = _latlon_grid()
+    s = Session(RAW, g, auto_calls=False)
+    st = s.close_road(41.0090, 28.9790, 10)
+    (u, v, t0, t1, _), = st["trace"]["closures"]
+    assert t0 == 0 and t1 == 600
+    assert any(e[1] == "CLOSE" for e in st["trace"]["events"])
+    assert "kapatıldı" in st["notes"][-1]["text"]
+    assert g.has_edge(s.nodes[u], s.nodes[v])           # paylaşılan ağ değişmez
+    assert not s.sim.g.has_edge(s.nodes[u], s.nodes[v])
+    st = s.advance_by(900)
+    assert s.sim.g.has_edge(s.nodes[u], s.nodes[v])       # süre dolunca açıldı
+    st = s.close_road(41.0090, 28.9790)                  # süresiz
+    u, v = st["trace"]["closures"][-1][:2]
+    assert st["trace"]["closures"][-1][3] is None
+    st = s.reopen_road(u, v)
+    assert st["trace"]["closures"][-1][3] == st["now"]
+    with pytest.raises(ValueError):
+        s.reopen_road(u, v)
+
+
+def test_traffic_override_and_state():
+    raw = service.apply_overrides({**RAW, "traffic": {"preset": "istanbul", "start_hour": 3}}, {"traffic": 17})
+    assert raw["traffic"] == {"preset": "istanbul", "start_hour": 17}
+    assert "traffic" not in service.apply_overrides(raw, {"traffic": None})
+    assert service.apply_overrides(RAW, {"traffic": 8})["traffic"] == {"preset": "istanbul", "start_hour": 8}
+    with pytest.raises(ValueError):
+        service.apply_overrides(RAW, {"traffic": 24})
+    s = Session(raw, _latlon_grid(), auto_calls=False)
+    tn = s.state()["traffic_now"]
+    assert tn["hour"] == 17 and tn["arterial"] < tn["local"] <= 1
+    assert Session(RAW, _latlon_grid(), auto_calls=False).state()["traffic_now"] is None

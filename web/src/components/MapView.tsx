@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Network } from '../types'
 import type { Playback } from '../playback'
-import { HOSPITAL_COLOR, KIND_COLOR, KIND_LABEL, STATE_LABEL } from '../labels'
+import { CLOSED_COLOR, HOSPITAL_COLOR, KIND_COLOR, KIND_LABEL, STATE_LABEL, trafficColor } from '../labels'
 
 interface Props {
   net: Network
@@ -58,6 +58,31 @@ function roadsFC(net: Network): FC {
       geometry: { type: 'LineString', coordinates: geom && geom.length > 1 ? geom : [net.nodes[u], net.nodes[v]] },
     })),
   }
+}
+
+// Ana caddeler (trafik renklendirmesi için) ve kenar anahtarı → geometri.
+function arterialFC(net: Network): FC {
+  return {
+    type: 'FeatureCollection',
+    features: net.edges
+      .filter((e) => e[2] === 1)
+      .map(([u, v, , geom]) => ({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: geom && geom.length > 1 ? geom : [net.nodes[u], net.nodes[v]] },
+      })),
+  }
+}
+
+const edgeGeomCache = new WeakMap<Network, Map<string, [number, number][]>>()
+function edgeGeom(net: Network, u: number, v: number): [number, number][] {
+  let c = edgeGeomCache.get(net)
+  if (!c) {
+    c = new Map()
+    for (const [a, b, , geom] of net.edges) c.set(`${a}-${b}`, geom && geom.length > 1 ? geom : [net.nodes[a], net.nodes[b]])
+    edgeGeomCache.set(net, c)
+  }
+  return c.get(`${Math.min(u, v)}-${Math.max(u, v)}`) ?? [net.nodes[u], net.nodes[v]]
 }
 
 function bounds(net: Network): [[number, number], [number, number]] {
@@ -134,6 +159,38 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
           : { 'line-color': road, 'line-width': ['case', ['==', ['get', 'main'], 1], 3, 1.5] },
         layout: { 'line-cap': 'round' },
       })
+      // Trafik: ana caddeler o saatin hız çarpanına göre yeşil/sarı/kırmızı (trafik yoksa gizli).
+      m.addSource('arterials', { type: 'geojson', data: arterialFC(net) })
+      m.addLayer({
+        id: 'traffic',
+        type: 'line',
+        source: 'arterials',
+        layout: { visibility: 'none', 'line-cap': 'round' },
+        paint: { 'line-color': '#2f9e44', 'line-width': 2.5, 'line-opacity': 0.45 },
+      })
+      m.addSource('closures', { type: 'geojson', data: empty })
+      m.addLayer({
+        id: 'closures-casing',
+        type: 'line',
+        source: 'closures',
+        paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 },
+        layout: { 'line-cap': 'round' },
+      })
+      m.addLayer({
+        id: 'closures',
+        type: 'line',
+        source: 'closures',
+        paint: { 'line-color': CLOSED_COLOR, 'line-width': 5, 'line-dasharray': [1, 0.8] },
+      })
+      // Kısa yol parçaları uzaktan görünmez: kapatmanın ortasına bir "girilmez" işareti.
+      m.addSource('closure-signs', { type: 'geojson', data: empty })
+      m.addLayer({
+        id: 'closure-signs',
+        type: 'circle',
+        source: 'closure-signs',
+        paint: { 'circle-radius': 7, 'circle-color': CLOSED_COLOR, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
+      })
+
       for (const id of ['routes', 'incidents', 'vehicles', 'pick']) m.addSource(id, { type: 'geojson', data: empty })
       const surface = dark ? '#191919' : '#ffffff'
       m.addLayer({
@@ -258,9 +315,30 @@ function drawPick(m: maplibregl.Map, pick: [number, number] | null) {
 function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
   const set = (id: string, data: FC) => (m.getSource(id) as GeoJSONSource | undefined)?.setData(data)
   if (!pb) {
-    for (const id of ['routes', 'incidents', 'vehicles']) set(id, empty)
+    for (const id of ['routes', 'incidents', 'vehicles', 'closures', 'closure-signs']) set(id, empty)
     drawStations(m, null, [])
     return
+  }
+  const net = pb.net
+  const active = (pb.trace.closures ?? []).filter(([, , t0, t1]) => t0 <= t && (t1 == null || t1 > t))
+  set('closures', {
+    type: 'FeatureCollection',
+    features: active.map(([u, v, , , name]) => ({ type: 'Feature', properties: { name }, geometry: { type: 'LineString', coordinates: edgeGeom(net, u, v) } })),
+  })
+  set('closure-signs', {
+    type: 'FeatureCollection',
+    features: active.map(([u, v]) => {
+      const g = edgeGeom(net, u, v)
+      return { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: g[Math.floor((g.length - 1) / 2)] } }
+    }),
+  })
+  const tr = pb.trace.traffic
+  if (m.getLayer('traffic')) {
+    if (tr && tr.length) {
+      const f = tr[Math.min(tr.length - 1, Math.max(0, Math.floor(t / 3600)))][0]
+      m.setLayoutProperty('traffic', 'visibility', 'visible')
+      m.setPaintProperty('traffic', 'line-color', trafficColor(f))
+    } else m.setLayoutProperty('traffic', 'visibility', 'none')
   }
   const vs = pb.vehicles(t)
   set('vehicles', {

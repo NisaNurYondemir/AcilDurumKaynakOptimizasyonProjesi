@@ -12,6 +12,7 @@ import {
   ROUTING_OPTIONS,
   STATE_LABEL,
   routingLabel,
+  trafficColor,
   typeLabel,
 } from '../labels'
 import type { PolicyInfo, VehicleKind } from '../types'
@@ -29,6 +30,8 @@ interface Props {
   onPolicy: (p: string) => void
   onRouting: (r: string) => void
   onReport: () => void
+  onCloseRoad: (lat: number, lon: number, minutes: number | null) => void
+  onReopenRoad: (u: number, v: number) => void
   report: SessionReport | null
   selected: number | null
   onSelect: (id: number | null) => void
@@ -126,6 +129,65 @@ export function SimPanel(p: Props) {
           <p className="muted small">Bu sentetik test ağında enlem/boylam yok. Elle çağrı için İstanbul senaryolarından birini seçin.</p>
         )}
       </section>
+
+      {(st.traffic_now || p.latlon) && (
+        <section className="card">
+          <h3>Trafik ve yol kapatma</h3>
+          {st.traffic_now ? (
+            <p className="traffic-now">
+              <span className="dot" style={{ background: trafficColor(st.traffic_now.arterial) }} />
+              Trafik saati {String(st.traffic_now.hour).padStart(2, '0')}:00–{String((st.traffic_now.hour + 1) % 24).padStart(2, '0')}:00. Hız
+              çarpanı: ana caddeler {st.traffic_now.arterial.toFixed(2).replace('.', ',')}, ara sokaklar{' '}
+              {st.traffic_now.local.toFixed(2).replace('.', ',')} (1 = trafik yok).
+            </p>
+          ) : (
+            <p className="muted small">Bu senaryoda trafik kapalı. Ayarlar'dan açabilirsiniz.</p>
+          )}
+          {p.latlon && (
+            <>
+              <p className="muted small">
+                Bir yolu kapatmak için haritada yola dokunun ve "Yolu kapat"ı seçin. Rotası o yoldan geçen araçlar bir sonraki kavşakta yeni rotaya
+                geçer. Bir noktayı tamamen ulaşılamaz bırakacak kapatma (ör. çıkmaz sokağın tek girişi) yapılmaz.
+              </p>
+              {p.pick && (
+                <div className="row-buttons">
+                  <span className="small">Seçili noktadaki yolu kapat:</span>
+                  {[15, 30, 60].map((m) => (
+                    <button key={m} className="secondary" onClick={() => p.onCloseRoad(p.pick![1], p.pick![0], m)}>
+                      {m} dk
+                    </button>
+                  ))}
+                  <button className="secondary" onClick={() => p.onCloseRoad(p.pick![1], p.pick![0], null)}>
+                    Süresiz
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+          {(() => {
+            const open = (st.trace.closures ?? []).filter(([, , t0, t1]) => t0 <= st.now && (t1 == null || t1 > st.now))
+            return open.length > 0 ? (
+              <table className="closures">
+                <tbody>
+                  {open.map(([u, v, t0, t1, name]) => (
+                    <tr key={`${u}-${v}-${t0}`}>
+                      <td>{name ? name[0].toUpperCase() + name.slice(1) : 'Yol'}</td>
+                      <td className="muted">
+                        {fmtClock(t0)} → {t1 == null ? 'süresiz' : fmtClock(t1)}
+                      </td>
+                      <td>
+                        <button className="link" onClick={() => p.onReopenRoad(u, v)}>
+                          Aç
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null
+          })()}
+        </section>
+      )}
 
       <section className="card">
         <h3>Algoritmalar</h3>
@@ -328,6 +390,12 @@ export function SimPanel(p: Props) {
                 </dd>
                 <dt>Hastanede devir sırası ort.</dt>
                 <dd>{fmtMin(p.report.metrics.hospital_wait_mean_min)} dk</dd>
+              </>
+            )}
+            {!!p.report.metrics.closure_reroutes && (
+              <>
+                <dt>Kapanan yol yüzünden yeni rota</dt>
+                <dd>{p.report.metrics.closure_reroutes}</dd>
               </>
             )}
             {!!p.report.metrics.patrol_dispatches && (

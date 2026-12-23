@@ -8,7 +8,7 @@ import { Player } from './components/Player'
 import { SimPanel } from './components/SimPanel'
 import { ComparePanel } from './components/ComparePanel'
 import { PerfPanel } from './components/PerfPanel'
-import { KIND_COLOR, KIND_LABEL, policyName, routingLabel, scenarioLabel, HOSPITAL_COLOR } from './labels'
+import { KIND_COLOR, KIND_LABEL, policyName, routingLabel, scenarioLabel, HOSPITAL_COLOR, CLOSED_COLOR } from './labels'
 
 type Tab = 'sim' | 'compare' | 'perf' | 'settings'
 
@@ -273,6 +273,18 @@ export default function App() {
             Hastane
           </span>
         )}
+        {!!pb?.trace.traffic && (
+          <span title="Ana caddelerin rengi o saatteki trafiği gösterir: yeşil akıcı, sarı yoğun, kırmızı çok yoğun">
+            <span className="dot line" style={{ background: 'linear-gradient(90deg,#2f9e44,#f2a600,#e03131)' }} />
+            Trafik
+          </span>
+        )}
+        {!!pb?.trace.closures?.length && (
+          <span>
+            <span className="dot" style={{ background: CLOSED_COLOR }} />
+            Kapalı yol
+          </span>
+        )}
         <span>
           <span className="dot" style={{ background: '#ec4647' }} />
           Araç bekleyen
@@ -380,6 +392,10 @@ export default function App() {
                     run(() => engine.addCall(pick[1], pick[0], prio, type))
                     setPick(null)
                   }}
+                  onCloseRoad={(minutes) => {
+                    run(() => engine.closeRoad(pick[1], pick[0], minutes))
+                    setPick(null)
+                  }}
                 />
               )}
             </div>
@@ -445,6 +461,11 @@ export default function App() {
               setOpts((o) => ({ ...o, routing: r }))
               run(() => engine.setRouting(r), true)
             }}
+            onCloseRoad={(lat, lon, minutes) => {
+              run(() => engine.closeRoad(lat, lon, minutes))
+              setPick(null)
+            }}
+            onReopenRoad={(u, v) => run(() => engine.reopenRoad(u, v))}
             onReport={() => engine.report().then(setReport, fail('Rapor oluşturulamadı'))}
             report={report}
             selected={selected}
@@ -485,7 +506,19 @@ export default function App() {
   )
 }
 
-function QuickCall({ pick, types, onCancel, onCreate }: { pick: [number, number]; types: string[]; onCancel: () => void; onCreate: (prio: number, type: string) => void }) {
+function QuickCall({
+  pick,
+  types,
+  onCancel,
+  onCreate,
+  onCloseRoad,
+}: {
+  pick: [number, number]
+  types: string[]
+  onCancel: () => void
+  onCreate: (prio: number, type: string) => void
+  onCloseRoad: (minutes: number | null) => void
+}) {
   const [type, setType] = useState(types[0] ?? '')
   return (
     <div className="quick-call" role="dialog" aria-label="Bu konumda çağrı oluştur">
@@ -515,6 +548,17 @@ function QuickCall({ pick, types, onCancel, onCreate }: { pick: [number, number]
             {l}
           </button>
         ))}
+      </div>
+      <div className="qc-road">
+        <span>Yolu kapat:</span>
+        {[30, 60].map((m) => (
+          <button key={m} className="secondary" onClick={() => onCloseRoad(m)}>
+            {m} dk
+          </button>
+        ))}
+        <button className="secondary" onClick={() => onCloseRoad(null)}>
+          Süresiz
+        </button>
       </div>
       <button className="link" onClick={onCancel}>
         Vazgeç
@@ -577,6 +621,23 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
           <span>Çağrı yoğunluğu: {(ov.arrival_scale ?? 1).toFixed(1)}×</span>
           <input type="range" min={0.5} max={3} step={0.1} value={ov.arrival_scale ?? 1} onChange={(e) => setOv({ arrival_scale: Number(e.target.value) })} />
         </label>
+        {(scenario.traffic || scenario.network_kind !== 'grid') && (
+          <label>
+            <span>Trafik</span>
+            <select
+              value={ov.traffic === undefined ? (scenario.traffic ? String(scenario.traffic.start_hour) : 'off') : ov.traffic === null ? 'off' : String(ov.traffic)}
+              onChange={(e) => setOv({ traffic: e.target.value === 'off' ? null : Number(e.target.value) })}
+            >
+              <option value="off">Trafik yok (serbest akış)</option>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, '0')}:00'da başla
+                  {h === 7 ? ' (sabah zirvesi)' : h === 17 ? ' (akşam zirvesi)' : h === 12 ? ' (öğlen)' : h === 2 ? ' (gece)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           <span>Süre (saat)</span>
           <input type="number" min={1} max={24} value={ov.duration_h ?? scenario.duration_h} onChange={(e) => setOv({ duration_h: Number(e.target.value) })} />

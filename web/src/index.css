@@ -79,7 +79,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0
 
 .map-legend {
   position: absolute; left: 12px; bottom: 12px;
-  display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: calc(100% - 24px);
+  display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: calc(100% - 230px);
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   border: 1px solid var(--border); border-radius: 10px; padding: 6px 10px; font-size: 12px;
 }
@@ -224,7 +224,7 @@ button.primary:disabled { opacity: 0.5; cursor: default; }
   .mode { margin-left: auto; }
   .panel { border-left: 0; border-top: 1px solid var(--border); }
   .player { padding: 8px 12px; gap: 10px; }
-  .map-legend { font-size: 11px; left: 8px; bottom: 8px; padding: 4px 8px; gap: 2px 10px; }
+  .map-legend { font-size: 11px; left: 8px; bottom: 8px; padding: 4px 8px; gap: 2px 10px; max-width: calc(100% - 56px); }
   .map-badge { left: 8px; top: 8px; font-size: 12px; }
   .split .map-badge { left: 4px; top: 4px; padding: 3px 6px; font-size: 11px; gap: 4px; flex-wrap: wrap; max-width: calc(100% - 8px); }
   .split .map-badge select { font-size: 12px; }
@@ -279,6 +279,14 @@ button.secondary:hover { background: var(--surface-2); }
 .prio.p3 { background: #c4580f; }
 .prio.p2 { background: #8a6a00; }
 .prio.p1 { background: #5f6b76; }
+.map-legend .dot.line { width: 16px; height: 4px; border-radius: 2px; }
+.qc-road { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; padding-top: 4px; border-top: 1px solid var(--border); }
+.qc-road button, .row-buttons button { min-height: 36px; padding: 6px 10px; }
+.row-buttons { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.traffic-now { display: flex; gap: 8px; align-items: baseline; font-size: 13px; margin: 0 0 6px; }
+.traffic-now .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+table.closures { width: 100%; font-size: 13px; border-collapse: collapse; margin-top: 6px; }
+table.closures td { padding: 4px 2px; border-top: 1px solid var(--border); }
 .error { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .maplibregl-popup-content { font: 13px/1.4 Inter, system-ui, sans-serif; color: #191919; padding: 8px 10px; }
 

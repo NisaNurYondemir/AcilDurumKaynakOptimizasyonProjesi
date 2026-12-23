@@ -60,6 +60,7 @@ def list_scenarios(config_dir: Path = CONFIG_DIR) -> list[dict]:
             "duration_h": raw.get("duration_h"),
             "target_response_min": raw.get("target_response_min", 8),
             "network_kind": raw.get("network", {}).get("kind", "grid"),
+            "traffic": _traffic_info(raw.get("traffic")),
             "available": _available(raw),
             "stations": [{"name": s.get("name", ""), "vehicles": s["vehicles"], "source": s.get("source", "")}
                          for s in raw["stations"]],
@@ -67,6 +68,13 @@ def list_scenarios(config_dir: Path = CONFIG_DIR) -> list[dict]:
                                for t in raw["incident_types"]],
         })
     return out
+
+
+def _traffic_info(tr) -> dict | None:
+    if not tr:
+        return None
+    tr = {"preset": tr} if isinstance(tr, str) else tr
+    return {"preset": tr.get("preset", ""), "start_hour": int(tr.get("start_hour", 0))}
 
 
 def _first_comment(p: Path) -> str:
@@ -98,6 +106,19 @@ def apply_overrides(raw: dict, overrides: dict | None) -> dict:
         if not 0 < d <= MAX_DURATION_H:
             raise ValueError(f"duration_h 0 ile {MAX_DURATION_H} arasında olmalı")
         raw["duration_h"] = d
+    if "traffic" in o:
+        # None/False: trafik yok; sayı: başlangıç saati (İstanbul profili, ya da senaryonun kendi profili)
+        tr = o["traffic"]
+        if tr is None or tr is False:
+            raw.pop("traffic", None)
+        else:
+            h = int(tr["start_hour"] if isinstance(tr, dict) else tr)
+            if not 0 <= h <= 23:
+                raise ValueError("trafik başlangıç saati 0..23 olmalı")
+            cur = raw.get("traffic")
+            cur = {"preset": cur} if isinstance(cur, str) else dict(cur or {"preset": "istanbul"})
+            cur["start_hour"] = h
+            raw["traffic"] = cur
     if o.get("stations") is not None:
         if len(o["stations"]) != len(raw["stations"]):
             raise ValueError("stations listesi senaryodaki istasyon sayısıyla aynı olmalı")
