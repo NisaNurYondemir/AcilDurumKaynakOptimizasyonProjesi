@@ -183,3 +183,31 @@ def test_trace_has_no_overlapping_trips_per_vehicle():
             assert b[2][0] in a[2]
     assert {t[8] for t in tr["trips"]} == {"scene", "hospital", "return", "patrol"}
     assert tr["hospitals"] and all("name" in h for h in tr["hospitals"])
+
+
+def test_decision_interval_batches_assignments():
+    """Karar penceresi: ilk çağrıdan Δ sonra, biriken çağrılar için tek karar."""
+    calls = [call(t=0.0, transport=False), call(t=20.0, node=44, transport=False)]
+    raw = {"hospitals": [], "stations": [{"name": "112", "at": [0.0, 0.0], "vehicles": {"ambulance": 2}}],
+           "decision_interval_s": 60}
+    sim = make(raw, calls=calls, policy="p2").run()
+    assigns = [t for t, kind, *_ in sim.event_log if kind == "ASSIGN"]
+    assert assigns == [60.0, 60.0]
+    assert sim.incidents[1].resolved_at is not None and sim.incidents[2].resolved_at is not None
+    # Varsayılan (Δ = 0): hemen
+    sim = make({**raw, "decision_interval_s": 0}, calls=calls, policy="p2").run()
+    assert [t for t, kind, *_ in sim.event_log if kind == "ASSIGN"] == [0.0, 20.0]
+
+
+def test_problem_floor_is_remaining_time_of_dispatched_vehicles():
+    """P4 için: olaya önceden gönderilmiş, yoldaki aracın varışına kalan süre."""
+    from acil_dispatch.policies.assignment import build_problem
+    raw = {"hospitals": [], "stations": [{"name": "112", "at": [0.0, 0.0], "vehicles": {"ambulance": 1}}],
+           "incident_types": [{"name": "tibbi", "requirements": {"ambulance": 2}}]}
+    sim = make(raw, calls=[call(transport=False)])
+    sim.advance(10.0)
+    inc = sim.incidents[1]
+    v = sim.vehicles[inc.assigned[VehicleKind.AMBULANCE][0]]
+    assert v.state == VehicleState.DISPATCHED
+    prob = build_problem(sim)
+    assert prob.floor[1] == pytest.approx(v.trip.end_time - sim.now)

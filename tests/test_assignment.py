@@ -33,7 +33,9 @@ def random_problem(rng, n_veh=None, n_inc=None, penalty_s=1800.0):
     base = {(v.id, iid): rng.uniform(30, 900) for v in vehicles for iid in range(1, n_inc + 1)}
     eta = [[base[(v.id, s.incident_id)] if v.kind == s.kind else math.inf for s in slots]
            for v in vehicles]
-    return AssignmentProblem(vehicles, slots, eta, penalty_s)
+    # Bazı olaylara daha önce gönderilmiş, yoldaki araçlar (ekip en erken o anda tamamlanır).
+    floor = {iid: rng.uniform(0, 900) for iid in range(1, n_inc + 1) if rng.random() < 0.4}
+    return AssignmentProblem(vehicles, slots, eta, penalty_s, floor=floor)
 
 
 def brute_force(prob, score):
@@ -126,7 +128,9 @@ def test_coordinated_matches_scipy_milp(seed):
         M[r, k] = -prob.eta[i][j]
         lo.append(0); hi.append(np.inf); r += 1
     integrality = np.r_[np.ones(nx_ + ny), np.zeros(nt)]
-    bounds = sp.Bounds(np.zeros(n), np.r_[np.ones(nx_ + ny), np.full(nt, np.inf)])
+    # T_i ≥ F_i: olaya önceden gönderilmiş araçların varışı (alt sınır).
+    t_lo = [prob.floor.get(iid, 0.0) for iid in incs]
+    bounds = sp.Bounds(np.r_[np.zeros(nx_ + ny), t_lo], np.r_[np.ones(nx_ + ny), np.full(nt, np.inf)])
     res = sp.milp(c, constraints=sp.LinearConstraint(M.tocsr(), lo, hi),
                   integrality=integrality, bounds=bounds)
     assert res.success
@@ -153,3 +157,19 @@ def test_coordinated_prefers_balanced_team():
     # yakın olanı (100) ikinci olaya gönderir; Hungarian toplamda başka seçebilir.
     assert p4[0] == 1 and p4[2] == 0
     assert objective(prob, [(i, j) for j, i in p4.items()]) <= objective(prob, [(i, j) for j, i in h.items()])
+
+
+def test_coordinated_uses_vehicles_already_en_route():
+    """Rapordaki örnek: yangının itfaiyesi zaten yolda (10 dk). P2 yakın ambulansı yangına,
+    P4 uzak olanı yangına (ekip yine 10. dakikada tamam), yakını tıbbi çağrıya gönderir."""
+    vehicles = [_V(1, VehicleKind.AMBULANCE), _V(2, VehicleKind.AMBULANCE)]
+    w = PRIORITY_WEIGHT[4]
+    slots = [Slot(1, VehicleKind.AMBULANCE, 4, w), Slot(2, VehicleKind.AMBULANCE, 4, w)]
+    eta = [[120, 180],
+           [540, 480]]
+    prob = AssignmentProblem(vehicles, slots, eta, 3600.0, floor={1: 600})
+    assert sorted(prob.decisions(solve_hungarian(prob))) == [(1, 1), (2, 2)]
+    assert sorted(prob.decisions(CoordinatedSolver(prob).solve())) == [(1, 2), (2, 1)]
+    # Yoldaki araç bilinmeseydi P4 de P2 gibi karar verirdi.
+    prob.floor = {}
+    assert sorted(prob.decisions(CoordinatedSolver(prob).solve())) == [(1, 1), (2, 2)]
