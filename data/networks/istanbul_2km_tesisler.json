@@ -1,0 +1,803 @@
+{
+ "center": [
+  41.0082,
+  28.9784
+ ],
+ "network_dist_m": 2000.0,
+ "search_dist_m": 4000.0,
+ "source": "OpenStreetMap katkıcıları, 2026-12-23 (ODbL)",
+ "facilities": [
+  {
+   "kind": "ambulance_station",
+   "name": "",
+   "lat": 41.0169045,
+   "lon": 28.9325357,
+   "dist_m": 3973,
+   "osm": "node/14160280463"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Eminönü İtfaiye İstasyonu",
+   "lat": 41.0094532,
+   "lon": 28.9762652,
+   "dist_m": 227,
+   "osm": "way/1389263767"
+  },
+  {
+   "kind": "fire_station",
+   "name": "İstanbul Büyükşehir Belediyesi İtfaiye Daire Başkanlığı",
+   "lat": 41.0163646,
+   "lon": 28.9539253,
+   "dist_m": 2248,
+   "osm": "node/14316468545"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Fatih İtfaiye İstasyonu",
+   "lat": 41.0165219,
+   "lon": 28.9537856,
+   "dist_m": 2266,
+   "osm": "relation/21785434"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Şehit Taner Çebi Su Altı Arama Kurtarma İstasyonu",
+   "lat": 40.999747,
+   "lon": 28.953307,
+   "dist_m": 2308,
+   "osm": "way/1059158694"
+  },
+  {
+   "kind": "fire_station",
+   "name": "İstanbul İtfaiye Daire Başkanlığı",
+   "lat": 41.0166367,
+   "lon": 28.9529739,
+   "dist_m": 2333,
+   "osm": "node/5106121855"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Üsküdar İtfaiye İstasyonu",
+   "lat": 41.0198151,
+   "lon": 29.0116603,
+   "dist_m": 3079,
+   "osm": "way/733808420"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Balat İtfaiye İstasyonu",
+   "lat": 41.030621,
+   "lon": 28.9520204,
+   "dist_m": 3338,
+   "osm": "way/1389549001"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Kocamustafapaşa İtfaiye İstasyonu",
+   "lat": 41.0092017,
+   "lon": 28.9341858,
+   "dist_m": 3716,
+   "osm": "way/524934843"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Zeynep Kamil İtfaiye İstasyonu",
+   "lat": 41.0138408,
+   "lon": 29.0243831,
+   "dist_m": 3913,
+   "osm": "way/1338594898"
+  },
+  {
+   "kind": "fire_station",
+   "name": "Zeynep Kamil İtfaiye İstasyonu",
+   "lat": 41.0142857,
+   "lon": 29.0246036,
+   "dist_m": 3940,
+   "osm": "way/1472906682"
+  },
+  {
+   "kind": "hospital",
+   "name": "İstanbul Esnaf Hastanesi",
+   "lat": 41.0140992,
+   "lon": 28.9622849,
+   "dist_m": 1505,
+   "osm": "way/110311563"
+  },
+  {
+   "kind": "hospital",
+   "name": "Karakoy Sahil Saglik Denetleme Merkezi",
+   "lat": 41.0220146,
+   "lon": 28.9766362,
+   "dist_m": 1545,
+   "osm": "way/225989447"
+  },
+  {
+   "kind": "hospital",
+   "name": "Özel Avusturya Sen Jorj Hastanesi",
+   "lat": 41.0242924,
+   "lon": 28.9743145,
+   "dist_m": 1824,
+   "osm": "node/8138461845"
+  },
+  {
+   "kind": "hospital",
+   "name": "Beyoğlu Göz Hastanesi",
+   "lat": 41.0245743,
+   "lon": 28.9742012,
+   "dist_m": 1857,
+   "osm": "node/4842613051"
+  },
+  {
+   "kind": "hospital",
+   "name": "İtalyan Hastanesi - Giovanni Alberto Agnelli",
+   "lat": 41.0283946,
+   "lon": 28.9811818,
+   "dist_m": 2260,
+   "osm": "way/246883311"
+  },
+  {
+   "kind": "hospital",
+   "name": "Fatih Medical Park Hastanesi",
+   "lat": 41.0148042,
+   "lon": 28.9522597,
+   "dist_m": 2316,
+   "osm": "way/201072633"
+  },
+  {
+   "kind": "hospital",
+   "name": "Biruni Hastanesi",
+   "lat": 41.0148892,
+   "lon": 28.9508721,
+   "dist_m": 2429,
+   "osm": "node/14232424535"
+  },
+  {
+   "kind": "hospital",
+   "name": "Özel Fatih Hastanesi",
+   "lat": 41.0156766,
+   "lon": 28.9507717,
+   "dist_m": 2466,
+   "osm": "node/5081274091"
+  },
+  {
+   "kind": "hospital",
+   "name": "Beyoglu",
+   "lat": 41.0314549,
+   "lon": 28.974911,
+   "dist_m": 2605,
+   "osm": "node/4926916937"
+  },
+  {
+   "kind": "hospital",
+   "name": "",
+   "lat": 41.03157,
+   "lon": 28.9755784,
+   "dist_m": 2612,
+   "osm": "node/13238944869"
+  },
+  {
+   "kind": "hospital",
+   "name": "istanbul Eğitim ve Araştırma Hastanesi Poliklinikleri",
+   "lat": 41.0092457,
+   "lon": 28.9457972,
+   "dist_m": 2741,
+   "osm": "node/5113599515"
+  },
+  {
+   "kind": "hospital",
+   "name": "Taksim Eğitim ve Araştırma Hastanesi",
+   "lat": 41.0331126,
+   "lon": 28.9831601,
+   "dist_m": 2802,
+   "osm": "way/785092798"
+  },
+  {
+   "kind": "hospital",
+   "name": "Üniversal Aksaray Hastanesi",
+   "lat": 41.0126406,
+   "lon": 28.9453549,
+   "dist_m": 2820,
+   "osm": "way/521866853"
+  },
+  {
+   "kind": "hospital",
+   "name": "İstanbul Üniversitesi Kardiyoloji enistitusu",
+   "lat": 41.0091541,
+   "lon": 28.9432435,
+   "dist_m": 2955,
+   "osm": "node/5113599727"
+  },
+  {
+   "kind": "hospital",
+   "name": "Kasım Paşa Eski Deniz Hastanesi",
+   "lat": 41.0327835,
+   "lon": 28.964016,
+   "dist_m": 2992,
+   "osm": "node/3282963282"
+  },
+  {
+   "kind": "hospital",
+   "name": "Üsküdar Cezmi Or Verem Savaş Dispanseri",
+   "lat": 41.0180898,
+   "lon": 29.0120543,
+   "dist_m": 3034,
+   "osm": "way/997688702"
+  },
+  {
+   "kind": "hospital",
+   "name": "",
+   "lat": 41.0336496,
+   "lon": 28.9641454,
+   "dist_m": 3076,
+   "osm": "node/1226555941"
+  },
+  {
+   "kind": "hospital",
+   "name": "Cerrahpaşa Tıp Fakültesi",
+   "lat": 41.0040218,
+   "lon": 28.941554,
+   "dist_m": 3130,
+   "osm": "way/534830576"
+  },
+  {
+   "kind": "hospital",
+   "name": "Medipol Üniversitesi Fındıkzade Hastanesi",
+   "lat": 41.0125315,
+   "lon": 28.9400268,
+   "dist_m": 3259,
+   "osm": "node/5081264696"
+  },
+  {
+   "kind": "hospital",
+   "name": "Patológia",
+   "lat": 41.003674,
+   "lon": 28.9383347,
+   "dist_m": 3403,
+   "osm": "node/11780348640"
+  },
+  {
+   "kind": "hospital",
+   "name": "Şişli Hamidiye Etfal Eğitim ve Araştırma Hastanesi",
+   "lat": 41.0375045,
+   "lon": 28.9900719,
+   "dist_m": 3406,
+   "osm": "way/25554942"
+  },
+  {
+   "kind": "hospital",
+   "name": "Şişli Hamidiye Etfal Eğitim ve Araştırma Hastanesi Gümüşsuyu Binası",
+   "lat": 41.0375948,
+   "lon": 28.9900446,
+   "dist_m": 3415,
+   "osm": "node/7452914848"
+  },
+  {
+   "kind": "hospital",
+   "name": "",
+   "lat": 41.0111084,
+   "lon": 29.0190475,
+   "dist_m": 3430,
+   "osm": "node/1240775184"
+  },
+  {
+   "kind": "hospital",
+   "name": "İstanbul Eğitim ve Araştırma Hastanesi",
+   "lat": 41.0033112,
+   "lon": 28.9380299,
+   "dist_m": 3435,
+   "osm": "way/145788829"
+  },
+  {
+   "kind": "hospital",
+   "name": "Özel Üsküdar Anadolu Hastanesi",
+   "lat": 41.0214296,
+   "lon": 29.0158947,
+   "dist_m": 3477,
+   "osm": "node/6872628702"
+  },
+  {
+   "kind": "hospital",
+   "name": "Acil Tıp Kliniği",
+   "lat": 41.0028506,
+   "lon": 28.9370757,
+   "dist_m": 3522,
+   "osm": "node/7363117227"
+  },
+  {
+   "kind": "hospital",
+   "name": "Aktif International Hospital",
+   "lat": 41.0230164,
+   "lon": 29.0174216,
+   "dist_m": 3670,
+   "osm": "node/11897551847"
+  },
+  {
+   "kind": "hospital",
+   "name": "SBÜ Sultan Abdülhamid Han Eğitim ve Araştırma Hastanesi",
+   "lat": 41.0006983,
+   "lon": 29.0210963,
+   "dist_m": 3683,
+   "osm": "way/148460526"
+  },
+  {
+   "kind": "hospital",
+   "name": "Acıbadem Taksim Hastanesi",
+   "lat": 41.0415056,
+   "lon": 28.9822392,
+   "dist_m": 3722,
+   "osm": "way/1465334190"
+  },
+  {
+   "kind": "hospital",
+   "name": "Haydarpaşa Numune Hastanesi",
+   "lat": 41.0044482,
+   "lon": 29.0227593,
+   "dist_m": 3750,
+   "osm": "node/6669804333"
+  },
+  {
+   "kind": "hospital",
+   "name": "Özel Çapa Hastanesi",
+   "lat": 41.0133223,
+   "lon": 28.9341762,
+   "dist_m": 3758,
+   "osm": "way/74982866"
+  },
+  {
+   "kind": "hospital",
+   "name": "Haydarpaşa Numune Eğitim ve Araştırma Hastanesi",
+   "lat": 41.0050221,
+   "lon": 29.0229674,
+   "dist_m": 3761,
+   "osm": "way/148462025"
+  },
+  {
+   "kind": "hospital",
+   "name": "İstanbul Bezmialem Vakıf Üniversitesi Valide Sultan Gureba Hastanesi",
+   "lat": 41.0184266,
+   "lon": 28.9355314,
+   "dist_m": 3777,
+   "osm": "way/76465628"
+  },
+  {
+   "kind": "hospital",
+   "name": "Medilife Çapa Hastanesi",
+   "lat": 41.0148289,
+   "lon": 28.9334609,
+   "dist_m": 3847,
+   "osm": "way/89279727"
+  },
+  {
+   "kind": "hospital",
+   "name": "İstanbul Üniversitesi Tıp Fakültesi Hastanesi",
+   "lat": 41.0168625,
+   "lon": 28.9339596,
+   "dist_m": 3856,
+   "osm": "node/8137735680"
+  },
+  {
+   "kind": "hospital",
+   "name": "Bezmialem Vakıf Üniversitesi Tıp Fakültesi Acil Tıp",
+   "lat": 41.0199922,
+   "lon": 28.9348553,
+   "dist_m": 3886,
+   "osm": "node/7369176307"
+  },
+  {
+   "kind": "hospital",
+   "name": "Dr. Siyami Ersek Göğüs Kalp ve Damar Cerrahisi Eğitim ve Araştırma Hastanesi",
+   "lat": 41.0040106,
+   "lon": 29.0247559,
+   "dist_m": 3922,
+   "osm": "way/237686526"
+  },
+  {
+   "kind": "hospital",
+   "name": "Haydarpaşa Numune Eğitim ve Araştırma Hastanesi Tıbbiye Binası",
+   "lat": 41.0043457,
+   "lon": 29.0257508,
+   "dist_m": 4001,
+   "osm": "node/6069332186"
+  },
+  {
+   "kind": "hospital",
+   "name": "Zeynep Kamil Kadın Ve Çocuk Hastalıkları Eğitim Ve Araştırma Hastanesi",
+   "lat": 41.0151511,
+   "lon": 29.0257947,
+   "dist_m": 4056,
+   "osm": "way/375108990"
+  },
+  {
+   "kind": "hospital",
+   "name": "Hospital Türk",
+   "lat": 41.0259618,
+   "lon": 29.0218119,
+   "dist_m": 4148,
+   "osm": "node/531393598"
+  },
+  {
+   "kind": "hospital",
+   "name": "Sultantepe ASM",
+   "lat": 41.0283814,
+   "lon": 29.0211294,
+   "dist_m": 4235,
+   "osm": "way/783825050"
+  },
+  {
+   "kind": "hospital",
+   "name": "Or-Ayahim Özel Balat Hastanesi",
+   "lat": 41.0384287,
+   "lon": 28.9455961,
+   "dist_m": 4349,
+   "osm": "way/461114154"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0077105,
+   "lon": 28.9770579,
+   "dist_m": 125,
+   "osm": "way/1595046325"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0077156,
+   "lon": 28.9767196,
+   "dist_m": 151,
+   "osm": "node/14337996518"
+  },
+  {
+   "kind": "police",
+   "name": "Turizm Polisi",
+   "lat": 41.0077441,
+   "lon": 28.9765791,
+   "dist_m": 161,
+   "osm": "node/13431435323"
+  },
+  {
+   "kind": "police",
+   "name": "Turizm Polisi",
+   "lat": 41.0087181,
+   "lon": 28.9812612,
+   "dist_m": 247,
+   "osm": "node/14156731965"
+  },
+  {
+   "kind": "police",
+   "name": "Turizm Polisi",
+   "lat": 41.0074227,
+   "lon": 28.9815404,
+   "dist_m": 278,
+   "osm": "node/13431435341"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih İlçe Emniyet Müdürlüğü",
+   "lat": 41.0112742,
+   "lon": 28.9775828,
+   "dist_m": 349,
+   "osm": "relation/7595999"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih İlçe Emniyet Müdürlüğü",
+   "lat": 41.0112881,
+   "lon": 28.9773373,
+   "dist_m": 355,
+   "osm": "way/1385109873"
+  },
+  {
+   "kind": "police",
+   "name": "Turizm Polisi",
+   "lat": 41.0051021,
+   "lon": 28.9749752,
+   "dist_m": 449,
+   "osm": "node/13635188827"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.004012,
+   "lon": 28.9771234,
+   "dist_m": 478,
+   "osm": "node/14162872143"
+  },
+  {
+   "kind": "police",
+   "name": "Sirkeci Polis Merkezi",
+   "lat": 41.0147427,
+   "lon": 28.9792636,
+   "dist_m": 732,
+   "osm": "node/5108828670"
+  },
+  {
+   "kind": "police",
+   "name": "Topkapı Sarayı Karakolu",
+   "lat": 41.0127887,
+   "lon": 28.9856076,
+   "dist_m": 792,
+   "osm": "way/194486639"
+  },
+  {
+   "kind": "police",
+   "name": "Kumkapı Polis Merkezi",
+   "lat": 41.0049527,
+   "lon": 28.9694346,
+   "dist_m": 835,
+   "osm": "way/1592579552"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih belediyesi zabıta müdürlüğü",
+   "lat": 41.0160716,
+   "lon": 28.9722991,
+   "dist_m": 1015,
+   "osm": "node/5110345272"
+  },
+  {
+   "kind": "police",
+   "name": "Zabıta Amirliği",
+   "lat": 41.009648,
+   "lon": 28.9662256,
+   "dist_m": 1035,
+   "osm": "node/5115929106"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0049782,
+   "lon": 28.9642691,
+   "dist_m": 1240,
+   "osm": "node/1505404230"
+  },
+  {
+   "kind": "police",
+   "name": "Beyazıt Polis Merkezi Amirliği",
+   "lat": 41.0104951,
+   "lon": 28.9620796,
+   "dist_m": 1395,
+   "osm": "node/5112732261"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih Belediyesi Zabıta Noktası",
+   "lat": 41.0069715,
+   "lon": 28.9581087,
+   "dist_m": 1710,
+   "osm": "node/14455416450"
+  },
+  {
+   "kind": "police",
+   "name": "Karaköy Polis Merkezi",
+   "lat": 41.0245386,
+   "lon": 28.9798344,
+   "dist_m": 1823,
+   "osm": "way/312541867"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih Belediyesi Zabıta Müdürlüğü Laleli Ekip Amirliği",
+   "lat": 41.0105514,
+   "lon": 28.9568165,
+   "dist_m": 1832,
+   "osm": "node/14064670077"
+  },
+  {
+   "kind": "police",
+   "name": "Zabıta Daire Başkanlığı",
+   "lat": 41.0130939,
+   "lon": 28.956905,
+   "dist_m": 1886,
+   "osm": "way/342930767"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0131689,
+   "lon": 28.9569255,
+   "dist_m": 1887,
+   "osm": "node/3499136685"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih Belediyesi Zabıta Noktası",
+   "lat": 41.0072253,
+   "lon": 28.9540729,
+   "dist_m": 2046,
+   "osm": "node/13731814421"
+  },
+  {
+   "kind": "police",
+   "name": "Aksaray polis merkezi",
+   "lat": 41.0077521,
+   "lon": 28.9532399,
+   "dist_m": 2114,
+   "osm": "node/5112833317"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0268235,
+   "lon": 28.9837194,
+   "dist_m": 2121,
+   "osm": "node/12722501059"
+  },
+  {
+   "kind": "police",
+   "name": "Cibali Karakolu",
+   "lat": 41.0263131,
+   "lon": 28.9585969,
+   "dist_m": 2614,
+   "osm": "way/526875813"
+  },
+  {
+   "kind": "police",
+   "name": "Beyoğlu police station",
+   "lat": 41.0341106,
+   "lon": 28.9807345,
+   "dist_m": 2891,
+   "osm": "node/3128795089"
+  },
+  {
+   "kind": "police",
+   "name": "Güven Timleri Şube Müdürlüğü B Bölge Amirliği",
+   "lat": 41.034358,
+   "lon": 28.9814401,
+   "dist_m": 2923,
+   "osm": "node/14476473001"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.019071,
+   "lon": 29.0114782,
+   "dist_m": 3031,
+   "osm": "node/6673859877"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0360584,
+   "lon": 28.9773371,
+   "dist_m": 3102,
+   "osm": "way/837953326"
+  },
+  {
+   "kind": "police",
+   "name": "T.C. Fatih kaymakamlığı ilçe emniyet müdürlüğü Fatih Şehit Tevfik Fikret Erciyas Polis Merkez Amirliği",
+   "lat": 41.0220731,
+   "lon": 28.945424,
+   "dist_m": 3172,
+   "osm": "way/342973792"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih ilce emniyet müdürlüğü polis merkezi",
+   "lat": 41.0221636,
+   "lon": 28.9452978,
+   "dist_m": 3186,
+   "osm": "node/5113500733"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0303387,
+   "lon": 28.9524966,
+   "dist_m": 3288,
+   "osm": "way/1221803968"
+  },
+  {
+   "kind": "police",
+   "name": "Tourism Police",
+   "lat": 41.0374373,
+   "lon": 28.9860203,
+   "dist_m": 3317,
+   "osm": "node/11010260948"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0198458,
+   "lon": 28.9383562,
+   "dist_m": 3605,
+   "osm": "way/1385365297"
+  },
+  {
+   "kind": "police",
+   "name": "Security Checkpoint",
+   "lat": 41.037845,
+   "lon": 28.9961262,
+   "dist_m": 3620,
+   "osm": "way/1154594920"
+  },
+  {
+   "kind": "police",
+   "name": "İstanbul Emniyet Müdürlüğü",
+   "lat": 41.0194183,
+   "lon": 28.9378839,
+   "dist_m": 3625,
+   "osm": "way/521232060"
+  },
+  {
+   "kind": "police",
+   "name": "Zabıta Müdürlüğü A Bölgesi Ekipler Amirliği",
+   "lat": 41.0094981,
+   "lon": 28.9343486,
+   "dist_m": 3703,
+   "osm": "node/5115939256"
+  },
+  {
+   "kind": "police",
+   "name": "Haliç Polis Merkezi Amirliği",
+   "lat": 41.0387555,
+   "lon": 28.9552717,
+   "dist_m": 3917,
+   "osm": "way/758754879"
+  },
+  {
+   "kind": "police",
+   "name": "Haliç Polis Merkezi Amirliği",
+   "lat": 41.038836,
+   "lon": 28.9551956,
+   "dist_m": 3928,
+   "osm": "way/569571214"
+  },
+  {
+   "kind": "police",
+   "name": "Kadıköy İskele Polis Merkez Amirliği",
+   "lat": 40.9905009,
+   "lon": 29.019968,
+   "dist_m": 4009,
+   "osm": "way/183497378"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0229288,
+   "lon": 28.9340615,
+   "dist_m": 4070,
+   "osm": "way/1385365299"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0229571,
+   "lon": 28.9340221,
+   "dist_m": 4074,
+   "osm": "way/1385365300"
+  },
+  {
+   "kind": "police",
+   "name": "Kadıköy İskele Zabıta",
+   "lat": 40.991052,
+   "lon": 29.0212873,
+   "dist_m": 4077,
+   "osm": "way/236994817"
+  },
+  {
+   "kind": "police",
+   "name": "Fatih ilçe emniyet müdürlüğü çocuk polisi",
+   "lat": 41.0287782,
+   "lon": 28.9343913,
+   "dist_m": 4349,
+   "osm": "node/5113486737"
+  },
+  {
+   "kind": "police",
+   "name": "Üsküdar İlçe emniyet müdürlüğü",
+   "lat": 41.0238703,
+   "lon": 29.0268842,
+   "dist_m": 4431,
+   "osm": "way/944535209"
+  },
+  {
+   "kind": "police",
+   "name": "",
+   "lat": 41.0411001,
+   "lon": 28.9399174,
+   "dist_m": 4885,
+   "osm": "node/14268823969"
+  }
+ ]
+}

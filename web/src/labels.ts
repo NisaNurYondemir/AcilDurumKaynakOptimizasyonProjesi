@@ -73,8 +73,8 @@ export const routingLabel = (id: string | null | undefined) => (id ? (ROUTING_LA
 export const ROUTING_OPTIONS = ['dijkstra', 'astar', 'greedy', 'auto']
 
 export const SCENARIO_LABEL: Record<string, string> = {
-  istanbul_v1: 'İstanbul · v1 kurulumu (8 ambulans, tek merkez)',
-  istanbul_cok_tipli: 'İstanbul · ambulans, itfaiye, polis',
+  istanbul_v1: 'İstanbul 1 km · v1 kurulumu (8 ambulans, tek merkez)',
+  istanbul_cok_tipli: 'İstanbul 2 km · gerçek hastane, itfaiye, karakol',
   demo_cok_tipli: 'Sentetik ızgara (test) · çok tipli',
   ornek_grid: 'Sentetik ızgara (test) · 6 ambulans',
   ornek_grid_yogun: 'Sentetik ızgara (test) · yoğun',

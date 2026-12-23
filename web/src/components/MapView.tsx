@@ -113,6 +113,10 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
       if (e.originalEvent) touched = true
     }
     m.on('dragstart', markTouched)
+    // Küçük ekranda uzak yakınlıkta istasyon adları üst üste biner: yalnız simge kalsın.
+    const syncLabels = () => el.current?.classList.toggle('station-labels-off', m.getZoom() < (compact ? 15 : 13.5))
+    m.on('zoomend', syncLabels)
+    m.on('load', syncLabels)
     m.on('zoomstart', markTouched)
     m.on('load', () => {
       // Konteyner kurulumda henüz boyutlanmamış olabilir (mobil): ağa yeniden sığdır.
@@ -326,8 +330,14 @@ function drawStations(m: maplibregl.Map, pb: Playback | null, vs: { kind: string
       el.innerHTML =
         `<span class="station-icon" style="background:${color}"><svg viewBox="0 0 24 24" aria-hidden="true">${STATION_ICON[kind]}</svg></span>` +
         `<span class="station-label"><b></b><small></small></span>`
-      el.querySelector('b')!.textContent = st.name || 'İstasyon'
-      el.title = `${st.name} (örnek konum): ` + kinds.map((k) => `${st.vehicles[k]} ${KIND_LABEL[k as keyof typeof KIND_LABEL].toLowerCase()}`).join(', ')
+      el.querySelector('b')!.textContent = (st.name || 'İstasyon') + (st.source ? '' : ' (örnek)')
+      if (!st.source) el.classList.add('sample')
+      // Dokununca adı göster/gizle (adların gizli olduğu uzak yakınlıkta).
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        el.classList.toggle('show')
+      })
+      el.title = `${st.name} (${st.source ? 'OpenStreetMap: gerçek tesis' : 'örnek konum'}): ` + kinds.map((k) => `${st.vehicles[k]} ${KIND_LABEL[k as keyof typeof KIND_LABEL].toLowerCase()}`).join(', ')
       const mk = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(pb!.coord(st.node)).addTo(m)
       cur.items.push({ el, node: st.node, total })
       cur.markers.push(mk)

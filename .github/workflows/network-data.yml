@@ -25,11 +25,13 @@ jobs:
       - run: pip install -e .[osm]
       - name: İstanbul, v1 ile aynı bölge (41.0082, 28.9784), 1 km
         run: python -m acil_dispatch.network.download --center 41.0082 28.9784 --dist 1000 --out data/networks/istanbul_1km.json
+      - name: İstanbul, aynı merkez, 2 km (gerçek hastaneler alana girsin diye)
+        run: python -m acil_dispatch.network.download --center 41.0082 28.9784 --dist 2000 --facility-dist 4000 --out data/networks/istanbul_2km.json
       - name: Değiştiyse işle
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/networks
           if git diff --cached --quiet; then echo "Değişiklik yok"; exit 0; fi
-          git commit -m "Yol ağı verisi: İstanbul 1 km (OSM)"
+          git commit -m "Yol ağı verisi: İstanbul 1 km ve 2 km (OSM)"
           git push

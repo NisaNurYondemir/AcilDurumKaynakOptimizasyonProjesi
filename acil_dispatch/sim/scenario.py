@@ -33,6 +33,7 @@ class StationSpec:
     vehicles: dict       # {VehicleKind: adet}
     name: str = ""
     latlon: tuple | None = None   # (enlem, boylam): gerçek ağda konum (``at`` yerine)
+    source: str = ""              # gerçek tesisse kaynağı ("osm:node/123"); boşsa örnek konum
 
 
 @dataclass
@@ -63,6 +64,7 @@ class ScenarioConfig:
         stations = [
             StationSpec(at=tuple(s["at"]) if "at" in s else None, name=s.get("name", ""),
                         latlon=tuple(s["latlon"]) if "latlon" in s else None,
+                        source=str(s.get("source", "")),
                         vehicles={VehicleKind(k): int(v) for k, v in s["vehicles"].items()})
             for s in raw["stations"]
         ]
