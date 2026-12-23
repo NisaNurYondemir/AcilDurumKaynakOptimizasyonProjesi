@@ -13,8 +13,8 @@ olay güdümlü bir simülasyon ve atama algoritmaları karşılaştırma çalı
 | Faz | İçerik | Durum |
 | --- | --- | --- |
 | 1 | Paket altyapısı, süre tabanlı yol ağı, kendi Dijkstra/A*, tohumlu motor, P0/P1, testler | Tamam |
-| 2 | Ambulans, itfaiye, polis; OSM'den istasyon/hastane/karakol; hastane nakli, devriye | Sırada |
-| 3 | P2 Hungarian, P3 min-cost flow, P4 ILP (koordinasyonlu atama) | |
+| 2 | Ambulans, itfaiye, polis; OSM'den istasyon/hastane/karakol; hastane nakli, devriye | Tamam |
+| 3 | P2 Hungarian, P3 min-cost flow, P4 ILP (koordinasyonlu atama) | Tamam |
 | 4 | Konumlandırma (MCLP), senaryolar, istatistiksel karşılaştırma | |
 | 5 | Harita animasyonu, rapor | Arayüz hazır, rapor sırada |
 
@@ -110,6 +110,13 @@ v1/             geçen yılın notebook'u ve raporu
 | --- | --- | --- |
 | P0 | En yakın araç | Olaylar geliş sırasıyla; her eksik slota varış süresi en kısa uygun araç |
 | P1 | Öncelikli en yakın araç | Önce yüksek öncelikli olaylar; slot başına en yakın araç |
+| P2 | Hungarian | Bekleyen tüm olayların eksik slotları ile uygun araçlar tek seferde eşleşir; amaç öncelik ağırlıklı toplam varış süresi (kendi O(n³) en kısa artıran yol uygulaması) |
+| P3 | Min-cost flow | Aynı problem bir akış ağı olarak: kaynak → araç → olay tipi slotu → hedef; ardışık en kısa yollar ve potansiyelli Dijkstra |
+| P4 | Koordinasyonlu ILP | Ekibin *tamamlanma* süresi (olaya son varan araç) en aza indirilir; probleme özel dal-sınır çözücü, başlangıç çözümü P2 |
+
+P2 ve P3 aynı optimumu bulmalı; testlerde ikisi de kaba kuvvetle, P4 ise kaba kuvvet ve SciPy `milp` (HiGHS) ile
+doğrulanır. Hiçbiri dış çözücüye ihtiyaç duymaz, bu yüzden hepsi tarayıcıdaki (Pyodide) demoda da çalışır.
+Atanamayan slot için büyük bir ceza (3600 s) vardır; öncelik ağırlıkları düşük/orta/yüksek/kritik = 1/2/4/8.
 
 ### v1'e göre düzeltmeler
 
