@@ -151,6 +151,12 @@ export function SimPanel(p: Props) {
             </select>
           </label>
         </div>
+        {p.policies.find((x) => x.id === st.options.policy)?.description && (
+          <p className="small">
+            <b>{POLICY_NAME[st.options.policy] ?? st.options.policy}:</b>{' '}
+            {p.policies.find((x) => x.id === st.options.policy)!.description}
+          </p>
+        )}
         <p className="muted small">
           Değişiklik sonraki rotalar ve atamalar için geçerli olur. Araç seçimi her zaman gerçek varış süresine göre yapılır. Rota algoritması aracın
           izlediği yolu belirler. Greedy daha uzun yol bulabilir ve araç geç varabilir.

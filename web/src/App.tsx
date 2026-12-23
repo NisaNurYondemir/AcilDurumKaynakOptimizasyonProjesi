@@ -192,7 +192,7 @@ export default function App() {
         const custom = Object.keys(opts.overrides).length > 0
         if (!computeSeeds && !custom) {
           const r = await fetch(`${STATIC}/${scenario.id}/compare.json`).catch(() => null)
-          if (r?.ok) res = await r.json()
+          if (r?.ok) res = await r.json().catch(() => null) // önceden hesaplanmış dosya yoksa tarayıcıda hesapla
         }
         res ??= await engine.compare(scenario.id, policies.map((p) => p.id), computeSeeds ?? 10, opts.overrides)
         setCompare(res)
