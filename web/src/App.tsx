@@ -265,7 +265,7 @@ export default function App() {
         ))}
         <span>
           <span className="dot square" />
-          İstasyon (gerçek tesis ya da örnek)
+          İstasyon
         </span>
         <span>
           <span className="dot" style={{ background: '#ec4647' }} />
@@ -581,7 +581,8 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
         <h3>İstasyonlar ve araçlar</h3>
         {scenario.network_kind !== 'grid' && (
           <p className="hint">
-            "OSM" etiketli istasyonlar OpenStreetMap'teki gerçek tesislerdir. "Örnek" etiketliler gerçek adres değildir: bu 1 km'lik alanda OSM'de 112 istasyonu ya da hastane yok.
+            "OSM" etiketli istasyonlar OpenStreetMap'teki gerçek tesislerdir.
+            {scenario.stations.some((s) => !s.source) && ' "Örnek" etiketliler gerçek adres değildir.'}
           </p>
         )}
         <table className="stations">

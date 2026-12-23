@@ -344,3 +344,5 @@ button.secondary:hover { background: var(--surface-2); }
 .tag { display: inline-block; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-2); vertical-align: 1px; text-decoration: none; }
 .tag.real { border-color: #00b894; color: #007a62; }
 .station-marker.sample .station-icon { border-style: dashed; }
+.station-labels-off .station-label { display: none; }
+.station-labels-off .station-marker.show .station-label { display: flex; }
