@@ -1,0 +1,53 @@
+# v2: v1 ile aynı İstanbul ağı üzerinde ambulans, itfaiye ve polis.
+# Olay tipi birden çok araç tipi ister; iş, ekibin tamamı varınca başlar.
+# İstasyon konumları şimdilik örnek; gerçek 112, itfaiye ve karakol konumları Faz 2'de OSM'den gelecek.
+name: istanbul_cok_tipli
+seed: 3000
+duration_h: 3
+target_response_min: 8
+
+network:
+  kind: json
+  path: data/networks/istanbul_1km.json
+
+stations:
+  - name: Merkez 112
+    latlon: [41.0082, 28.9784]
+    vehicles: {ambulance: 4}
+  - name: Kuzey 112
+    latlon: [41.0140, 28.9720]
+    vehicles: {ambulance: 2}
+  - name: İtfaiye
+    latlon: [41.0045, 28.9700]
+    vehicles: {fire: 3}
+  - name: Karakol
+    latlon: [41.0110, 28.9850]
+    vehicles: {police: 3}
+
+arrivals_per_hour: 8
+
+incident_types:
+  - name: tibbi_acil
+    weight: 0.5
+    requirements: {ambulance: 1}
+    priority_weights: [0.2, 0.3, 0.3, 0.2]
+    service_mean_min: 20
+    service_sd_min: 6
+  - name: trafik_kazasi
+    weight: 0.2
+    requirements: {ambulance: 1, police: 1}
+    priority_weights: [0.1, 0.3, 0.4, 0.2]
+    service_mean_min: 25
+    service_sd_min: 8
+  - name: yangin
+    weight: 0.1
+    requirements: {fire: 2, ambulance: 1}
+    priority_weights: [0.0, 0.2, 0.4, 0.4]
+    service_mean_min: 35
+    service_sd_min: 10
+  - name: asayis
+    weight: 0.2
+    requirements: {police: 1}
+    priority_weights: [0.3, 0.4, 0.2, 0.1]
+    service_mean_min: 15
+    service_sd_min: 5

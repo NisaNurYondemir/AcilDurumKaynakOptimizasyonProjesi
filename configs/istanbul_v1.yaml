@@ -1,0 +1,26 @@
+# v1 senaryosu, aynı bölge ve kurallar: İstanbul (41.0082, 28.9784), 1 km yarıçaplı
+# gerçek OSM sürüş ağı, merkezde 8 ambulans, 3 saat. v1'de çağrı aralığı 5-20 dk
+# (≈ saatte 4,8 çağrı), öncelik olasılıkları %20/30/30/20, olay yerinde 10-30 dk.
+name: istanbul_v1
+seed: 1000
+duration_h: 3
+target_response_min: 8
+
+network:
+  kind: json
+  path: data/networks/istanbul_1km.json
+
+stations:
+  - name: Merkez
+    latlon: [41.0082, 28.9784]
+    vehicles: {ambulance: 8}
+
+arrivals_per_hour: 4.8
+
+incident_types:
+  - name: tibbi_acil
+    weight: 1.0
+    requirements: {ambulance: 1}
+    priority_weights: [0.2, 0.3, 0.3, 0.2]
+    service_mean_min: 20
+    service_sd_min: 5.8

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { fmtClock } from '../playback'
 
 export const SPEEDS = [10, 30, 60, 120, 300]
@@ -10,12 +11,13 @@ interface Props {
   onToggle: () => void
   onSeek: (t: number) => void
   onSpeed: (s: number) => void
+  children?: ReactNode
 }
 
-export function Player({ time, end, playing, speed, onToggle, onSeek, onSpeed }: Props) {
+export function Player({ time, end, playing, speed, onToggle, onSeek, onSpeed, children }: Props) {
   return (
     <div className="player">
-      <button className="play" onClick={onToggle} aria-label={playing ? 'Duraklat' : 'Oynat'}>
+      <button className="play" onClick={onToggle} aria-label={playing ? 'Duraklat' : 'Oynat'} title={playing ? 'Duraklat (boşluk)' : 'Oynat (boşluk)'}>
         {playing ? (
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
             <rect x="6" y="5" width="4" height="14" rx="1" />
@@ -27,16 +29,15 @@ export function Player({ time, end, playing, speed, onToggle, onSeek, onSpeed }:
           </svg>
         )}
       </button>
-      <span className="clock" aria-live="off">
-        {fmtClock(time)}
-      </span>
+      {children}
+      <span className="clock">{fmtClock(time)}</span>
       <input
         type="range"
         className="scrub"
         min={0}
         max={end}
         step={1}
-        value={time}
+        value={Math.min(time, end)}
         onChange={(e) => onSeek(Number(e.target.value))}
         aria-label="Simülasyon zamanı"
       />

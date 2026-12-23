@@ -28,7 +28,7 @@ jobs:
         run: |
           pip install -e .[dev,web]
           pytest -q
-      - name: Statik demo verisi
+      - name: Politika karşılaştırması (önceden hesaplanır)
         run: python -m acil_dispatch.web.export --out web/public/data
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +39,6 @@ jobs:
         working-directory: web
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_STATIC_ONLY: "1"
         run: |
           npm ci
           npm run build

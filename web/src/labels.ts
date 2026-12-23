@@ -61,3 +61,23 @@ export const POLICY_NAME: Record<string, string> = {
   p4: 'P4 ILP',
 }
 export const policyName = (id: string) => POLICY_NAME[id] ?? id.toUpperCase()
+
+export const ROUTING_LABEL: Record<string, string> = {
+  dijkstra: 'Dijkstra',
+  astar: 'A*',
+  greedy: 'Greedy (açgözlü)',
+  auto: 'Otomatik (en kısa rota)',
+  oracle: 'Önbellekli Dijkstra',
+}
+export const routingLabel = (id: string | null | undefined) => (id ? (ROUTING_LABEL[id] ?? id) : '–')
+export const ROUTING_OPTIONS = ['dijkstra', 'astar', 'greedy', 'auto']
+
+export const SCENARIO_LABEL: Record<string, string> = {
+  istanbul_v1: 'İstanbul · v1 kurulumu (8 ambulans, tek merkez)',
+  istanbul_cok_tipli: 'İstanbul · ambulans, itfaiye, polis',
+  demo_cok_tipli: 'Sentetik ızgara (test) · çok tipli',
+  ornek_grid: 'Sentetik ızgara (test) · 6 ambulans',
+  ornek_grid_yogun: 'Sentetik ızgara (test) · yoğun',
+  kadikoy_osm: 'Kadıköy OSM (ağ önbelleği gerekli)',
+}
+export const scenarioLabel = (id: string, name?: string) => SCENARIO_LABEL[id] ?? name ?? id
