@@ -240,6 +240,8 @@ class Simulation:
     def eta(self, v: Vehicle, node) -> float:
         """Aracın şu andan itibaren ``node``'a varış süresi (s)."""
         start, t_start = v.position(self.now)
+        if v.state == VehicleState.IDLE:
+            t_start += self.turnout_s.get(v.kind, 0.0)
         return (t_start - self.now) + self.oracle.time(start, node)
 
     # ------------------------------------------------------------- ana döngü
