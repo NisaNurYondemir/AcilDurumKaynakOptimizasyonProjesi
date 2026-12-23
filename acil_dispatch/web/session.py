@@ -24,13 +24,15 @@ from ..sim.engine import ROUTING_CHOICES
 from ..sim.trace import build_trace, network_geometry
 from .service import clean
 
-# v1'deki "test koordinatları" (adlar v1'deki gibi). 1 km'lik haritanın dışında
-# kalan noktalar en yakın yol düğümüne taşınır; uzaklık rapora yazılır.
+# v1'deki "test koordinatları": koordinat ve öncelikler aynen v1'den. v1'deki
+# adların dördü koordinatla uyuşmuyordu (ör. "Taksim Meydanı" Sultanahmet'e
+# düşüyor); adlar noktanın gerçekten bulunduğu semte göre düzeltildi. Haritanın
+# dışında kalan noktalar en yakın yol düğümüne taşınır; uzaklık nota yazılır.
 V1_TEST_POINTS = [
-    (41.0082, 28.9784, "Taksim Meydanı", 4),
-    (41.0130, 28.9550, "Şişli", 3),
-    (41.0050, 28.9750, "Dolmabahçe", 2),
-    (41.0150, 28.9790, "İstiklal Caddesi", 3),
+    (41.0082, 28.9784, "Sultanahmet", 4),
+    (41.0130, 28.9550, "Fatih", 3),
+    (41.0050, 28.9750, "Küçük Ayasofya", 2),
+    (41.0150, 28.9790, "Sirkeci", 3),
     (40.9929, 29.0244, "Kadıköy", 4),
 ]
 
@@ -77,11 +79,38 @@ class Session:
                               seed=o["seed"])
         self.rng = random.Random(o["seed"] + 7919)
         self.notes = []
+        self._initial = dict(o)          # geri sarma: başlangıç ayarları ve
+        self._commands: list[tuple] = []  # kullanıcı işlemleri (işlenen olay sayısı, saat, ad, argümanlar)
+        return self.state()
+
+    def _log(self, name: str, *args, **kwargs) -> None:
+        self._commands.append((self.sim.processed, self.sim.now, name, args, kwargs))
+
+    def rewind_to(self, t: float) -> dict:
+        """Simülasyonu geçmişteki ``t`` anına döndürür; o andan sonrası silinir.
+
+        Motor geriye çalışamaz. Bunun yerine aynı tohumla baştan kurulur ve
+        ``t``'ye kadarki kullanıcı işlemleri (elle çağrı, yol kapatma, ayar)
+        aynı noktalarda yeniden uygulanır; sonuç o ana kadar birebir aynıdır.
+        """
+        t = max(0.0, float(t))
+        if t >= self.sim.now:
+            return self.state()
+        commands = [c for c in self._commands if c[1] <= t]
+        self.reset(**self._initial)
+        for processed, at, name, args, kwargs in commands:
+            while self.sim.processed < processed:
+                self.sim.process_next()
+            self.sim.set_clock(at)
+            getattr(self, name)(*args, **kwargs)
+        self.sim.advance(t)
         return self.state()
 
     def set_policy(self, policy: str) -> dict:
         """Atama politikasını sonraki kararlar için değiştirir (simülasyon sürer)."""
-        self.sim.policy = make_policy(policy)
+        new = make_policy(policy)
+        self._log("set_policy", policy)
+        self.sim.policy = new
         self.options["policy"] = policy
         self._note(f"Atama politikası: {policy.upper()}")
         return self.state()
@@ -90,6 +119,7 @@ class Session:
         """Rota algoritmasını sonraki rotalar için değiştirir (v1: "Algoritma seç")."""
         if routing not in ROUTING_CHOICES:
             raise ValueError(f"Bilinmeyen rota algoritması: {routing}")
+        self._log("set_routing", routing)
         self.sim.routing = routing
         self.options["routing"] = routing
         self._note(f"Rota algoritması: {routing}")
@@ -122,9 +152,12 @@ class Session:
         """
         if not netgraph.has_latlon(self.g):
             raise ValueError("Bu ağda enlem/boylam yok")
+        lat, lon = self._check_latlon(lat, lon)
         type_name = type_name or self.cfg.incident_types[0].name
-        node, dist = netgraph.nearest_node_latlon(self.g, float(lat), float(lon))
+        node, dist = netgraph.nearest_node_latlon(self.g, lat, lon)
+        mark = (self.sim.processed, self.sim.now)
         inc = self.sim.add_call(node, type_name, int(priority), rng=self.rng)
+        self._commands.append((*mark, "add_call", (lat, lon, priority, type_name, label), {}))
         name = f"{label}: " if label else ""
         msg = f"{name}çağrı #{inc.id} oluşturuldu ({lat:.5f}, {lon:.5f})"
         if dist > OFF_MAP_M:
@@ -149,7 +182,10 @@ class Session:
         """
         if not netgraph.has_latlon(self.g):
             raise ValueError("Bu ağda enlem/boylam yok")
-        u, v = self.sim.nearest_edge({"latlon": [float(lat), float(lon)]})
+        lat, lon = self._check_latlon(lat, lon)
+        (u, v), dist = netgraph.nearest_edge_latlon(self.g, lat, lon)
+        if dist > OFF_MAP_M:
+            raise ValueError(f"Bu noktanın {OFF_MAP_M:.0f} m yakınında yol yok; haritada bir yolun üstüne dokunun")
         name = self.g[u][v].get("name") or ""
         if isinstance(name, list):
             name = ", ".join(map(str, name))
@@ -158,7 +194,9 @@ class Session:
             hw = hw[0] if isinstance(hw, list) else hw
             name = ROAD_KIND.get(str(hw).replace("_link", ""), "")
         before = self.sim.closure_reroutes
+        mark = (self.sim.processed, self.sim.now)
         self.sim.close_road(u, v, minutes=None if minutes in (None, 0) else float(minutes), name=str(name))
+        self._commands.append((*mark, "close_road", (lat, lon, minutes), {}))     # reddedilen kapatma kayda girmez
         n = self.sim.closure_reroutes - before
         what = name[:1].upper() + name[1:] if name else "Yol"
         dur = f" {float(minutes):.0f} dakikalığına" if minutes else ""
@@ -168,10 +206,19 @@ class Session:
     def reopen_road(self, u: int, v: int) -> dict:
         """Kapalı yolu açar. ``u``, ``v`` kayıttaki düğüm indeksleridir."""
         a, b = self.nodes[int(u)], self.nodes[int(v)]
-        if not self.sim.reopen_road(a, b):
+        if (a, b) not in self.sim.closed and (b, a) not in self.sim.closed:
             raise ValueError("Bu yol zaten açık")
+        self._log("reopen_road", u, v)
+        self.sim.reopen_road(a, b)
         self._note("Yol yeniden açıldı")
         return self.state()
+
+    @staticmethod
+    def _check_latlon(lat, lon) -> tuple[float, float]:
+        lat, lon = float(lat), float(lon)
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):     # NaN de buraya düşer
+            raise ValueError("Geçersiz koordinat: enlem -90..90, boylam -180..180 olmalı")
+        return lat, lon
 
     # ------------------------------------------------------------ raporlar
     def _note(self, text: str, **extra) -> None:

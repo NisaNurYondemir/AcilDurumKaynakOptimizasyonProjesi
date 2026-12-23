@@ -6,7 +6,8 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
-from ..experiments.metrics import SUMMARY_FIELDS, paired_test, summarize
+from ..experiments.metrics import SUMMARY_FIELDS, RunMetrics, paired_test, summarize
+from ..experiments.routing_benchmark import benchmark
 from ..experiments.runner import run_once
 from ..policies import REGISTRY
 from ..sim import ScenarioConfig, build_network
@@ -98,13 +99,13 @@ def apply_overrides(raw: dict, overrides: dict | None) -> dict:
     if scale is not None:
         scale = float(scale)
         if not 0 < scale <= 5:
-            raise ValueError("arrival_scale 0 ile 5 arasında olmalı")
+            raise ValueError("Çağrı yoğunluğu 0 ile 5 kat arasında olmalı")
         r = raw.get("arrivals_per_hour", 4.0)
         raw["arrivals_per_hour"] = [x * scale for x in r] if isinstance(r, list) else r * scale
     if o.get("duration_h") is not None:
         d = float(o["duration_h"])
         if not 0 < d <= MAX_DURATION_H:
-            raise ValueError(f"duration_h 0 ile {MAX_DURATION_H} arasında olmalı")
+            raise ValueError(f"Süre 0 ile {MAX_DURATION_H} saat arasında olmalı")
         raw["duration_h"] = d
     if "traffic" in o:
         # None/False: trafik yok; sayı: başlangıç saati (İstanbul profili, ya da senaryonun kendi profili)
@@ -159,6 +160,14 @@ def network(name: str) -> dict:
     return network_geometry(g)
 
 
+def routing_benchmark(name: str, pairs: int = 50, seed: int = 0) -> dict:
+    """v1: "Performans testi çalıştır"."""
+    if not 1 <= int(pairs) <= 500:
+        raise ValueError("Deneme sayısı 1 ile 500 arasında olmalı")
+    _, g = _scenario(name, None)
+    return clean(benchmark(g, int(pairs), int(seed)))
+
+
 def compare(name: str, policies: list[str], n_seeds: int = 10,
             overrides: dict | None = None) -> dict:
     """Aynı tohumlarda politikaları koşar; ortalama ± %95 GA ve eşleştirilmiş testler."""
@@ -166,8 +175,23 @@ def compare(name: str, policies: list[str], n_seeds: int = 10,
         raise ValueError(f"tohum sayısı 1..{MAX_SEEDS} olmalı")
     if not policies:
         raise ValueError("en az bir politika gerekli")
+    runs = [r for i in range(n_seeds) for r in compare_runs(name, policies, i, overrides)]
+    return compare_summary(name, policies, runs)
+
+
+def compare_runs(name: str, policies: list[str], index: int, overrides: dict | None = None) -> list[dict]:
+    """``index``. tohumda bütün politikaların koşu metrikleri."""
+    if not 0 <= index < MAX_SEEDS:
+        raise ValueError(f"tohum sırası 0..{MAX_SEEDS - 1} olmalı")
     cfg, g = _scenario(name, overrides)
-    runs = [run_once(g, cfg, p, cfg.seed + i)[1] for i in range(n_seeds) for p in policies]
+    return clean([run_once(g, cfg, p, cfg.seed + index)[1].as_dict() for p in policies])
+
+
+def compare_summary(name: str, policies: list[str], runs: list[dict]) -> dict:
+    """Koşu metriklerinden özet ve eşleştirilmiş testler."""
+    runs = [RunMetrics(**{k: math.nan if v is None else v for k, v in r.items()}) for r in runs]
+    runs.sort(key=lambda r: r.seed)
+    seeds = {r.seed for r in runs}
     summ = summarize(runs)
     tests = []
     for p in policies[1:]:
@@ -176,7 +200,7 @@ def compare(name: str, policies: list[str], n_seeds: int = 10,
             tests.append({"base": policies[0], "other": p, "field": field,
                           "mean_diff": d, "p_value": pv})
     return clean({
-        "scenario": name, "policies": policies, "seeds": n_seeds, "first_seed": cfg.seed,
+        "scenario": name, "policies": policies, "seeds": len(seeds), "first_seed": min(seeds),
         "fields": [{"id": f, "label": label} for f, label in SUMMARY_FIELDS],
         "summary": {p: {f: {"mean": m, "ci": h} for f, (m, h) in s.items()}
                     for p, s in summ.items()},

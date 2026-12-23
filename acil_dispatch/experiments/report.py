@@ -41,7 +41,7 @@ LOADS = [0.5, 1.0, 1.5, 2.0]
 TRAFFIC_HOURS = [None, 2, 7, 12, 17]
 INTERVALS = [0, 30, 60, 120]
 CLOSURES = [0, 2, 4, 8]
-FIELDS = ["first_resp_mean_min", "first_resp_p90_min", "full_resp_mean_min", "within_target_pct",
+FIELDS = ["first_resp_mean_min", "first_resp_p90_min", "full_resp_mean_min", "partial_pct", "within_target_pct",
           "critical_within_target_pct", "queue_wait_mean_min", "utilization_pct", "decision_ms_mean",
           "closure_reroutes", "unserved"]
 
@@ -209,7 +209,7 @@ def plot_all(res: dict, out: Path) -> None:
     panels = [("critical_within_target_pct", "Kritik çağrılarda hedefte", "%"),
               ("within_target_pct", "Tüm çağrılarda hedefte", "%"),
               ("first_resp_mean_min", "İlk araç varışı (ortalama)", "dakika"),
-              ("full_resp_mean_min", "Tam ekip varışı (ortalama)", "dakika")]
+              ("full_resp_mean_min", "Tam ekip varışı (tamamlananlar)", "dakika")]
     fig, axes = plt.subplots(2, 2, figsize=(10, 7.2), sharex=True)
     off = {p: (k - 2) * 0.025 for k, p in enumerate(POLICIES)}
     for ax, (f, title, unit) in zip(axes.flat, panels):
@@ -340,15 +340,15 @@ def _p(x):
 def tables_md(res: dict) -> str:
     L = []
     L.append("## Tablo 1. Politikalar ve yük (ortalama ± %95 GA)\n")
-    L.append("| Yük | Politika | İlk varış (dk) | p90 (dk) | Tam ekip (dk) | Hedefte (%) | Kritik hedefte (%) | Karar (ms) |")
-    L.append("| --- | --- | --- | --- | --- | --- | --- | --- |")
+    L.append("| Yük | Politika | İlk varış (dk) | p90 (dk) | Tam ekip (dk) | Eksik ekip (%) | Hedefte (%) | Kritik hedefte (%) | Karar (ms) |")
+    L.append("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for Lo in LOADS:
         for p in POLICIES:
             s = res["load"][str(Lo)][p]
             L.append(f"| {Lo:g}× | {NAMES[p]} | " + " | ".join(
                 f"{_f(s[f]['mean'])} ± {_f(s[f]['ci'])}" for f in
-                ("first_resp_mean_min", "first_resp_p90_min", "full_resp_mean_min", "within_target_pct",
-                 "critical_within_target_pct")) + f" | {_f(s['decision_ms_mean']['mean'], 2)} |")
+                ("first_resp_mean_min", "first_resp_p90_min", "full_resp_mean_min", "partial_pct",
+                 "within_target_pct", "critical_within_target_pct")) + f" | {_f(s['decision_ms_mean']['mean'], 2)} |")
     L.append("\n## Tablo 2. Eşleştirilmiş Wilcoxon testleri (fark = ikinci − birinci)\n")
     L.append("| Yük | Karşılaştırma | Ölçüt | Ortalama fark | p |")
     L.append("| --- | --- | --- | --- | --- |")
@@ -446,7 +446,7 @@ def main(argv=None) -> None:
 
     tests = []
     labels = {"critical_within_target_pct": "Kritik hedefte (%)", "full_resp_mean_min": "Tam ekip (dk)",
-              "first_resp_mean_min": "İlk varış (dk)"}
+              "partial_pct": "Eksik ekip (%)", "first_resp_mean_min": "İlk varış (dk)"}
     for L in LOADS:
         for a_, b_ in (("p0", "p1"), ("p0", "p2"), ("p1", "p2"), ("p2", "p4")):
             for f, lab in labels.items():

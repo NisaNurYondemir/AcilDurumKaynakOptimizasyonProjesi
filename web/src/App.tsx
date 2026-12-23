@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { engine, type SessionReport } from './engine/client'
+import { Cancelled, engine, type CompareJob, type SessionReport } from './engine/client'
+import { Clock } from './clock'
+import { numText, numValue } from './numbers'
 import type { BenchmarkResult, SessionState } from './engine/types'
 import { Playback } from './playback'
 import type { CompareResult, Network, Overrides, PolicyInfo, ScenarioInfo, Trace, VehicleKind } from './types'
@@ -8,7 +10,7 @@ import { Player } from './components/Player'
 import { SimPanel } from './components/SimPanel'
 import { ComparePanel } from './components/ComparePanel'
 import { PerfPanel } from './components/PerfPanel'
-import { KIND_COLOR, KIND_LABEL, policyName, routingLabel, scenarioLabel, HOSPITAL_COLOR, CLOSED_COLOR } from './labels'
+import { KIND_COLOR, KIND_LABEL, policyName, routingLabel, scenarioLabel, typeLabel, HOSPITAL_COLOR, CLOSED_COLOR } from './labels'
 
 type Tab = 'sim' | 'compare' | 'perf' | 'settings'
 
@@ -32,6 +34,20 @@ interface Opts {
   overrides: Overrides
 }
 
+// Panel ve saat yazısı oynatırken bu aralıkla yenilenir; harita saate doğrudan bağlıdır.
+const PANEL_MS = 120
+
+/** Senaryonun kendi değerine eşit ayarlar "değiştirilmiş" sayılmaz. */
+function normalize(o: Overrides, sc: ScenarioInfo): Overrides {
+  const out = { ...o }
+  if (out.arrival_scale === 1) delete out.arrival_scale
+  if (out.duration_h === sc.duration_h) delete out.duration_h
+  if (out.traffic !== undefined && out.traffic === (sc.traffic?.start_hour ?? null)) delete out.traffic
+  const same = (a: Record<string, number>, b: Record<string, number>) => Object.keys({ ...a, ...b }).every((k) => (a[k] ?? 0) === (b[k] ?? 0))
+  if (out.stations?.every((x, i) => same(x.vehicles, sc.stations[i].vehicles))) delete out.stations
+  return out
+}
+
 const STATIC = `${import.meta.env.BASE_URL}data`
 
 export default function App() {
@@ -44,20 +60,45 @@ export default function App() {
   const [opts, setOpts] = useState<Opts>({ policy: 'p1', routing: 'dijkstra', seed: 0, auto_calls: true, overrides: {} })
   const [net, setNet] = useState<Network | null>(null)
   const [st, setSt] = useState<SessionState | null>(null)
-  const [time, setTime] = useState(0)
+  // Saat: harita ``clock``a abonedir, paneller ``time`` durumundan çizilir.
+  const [clock] = useState(() => new Clock())
+  const [time, setPanelTime] = useState(0)
+  const setTime = useCallback(
+    (t: number) => {
+      clock.set(t)
+      setPanelTime(t)
+    },
+    [clock],
+  )
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState(60)
   const [pick, setPick] = useState<[number, number] | null>(null)
   const [selected, setSelected] = useState<number | null>(null)
-  const [report, setReport] = useState<SessionReport | null>(null)
+  const [report, setReport] = useState<(SessionReport & { at: number }) | null>(null)
   const [tab, setTab] = useState<Tab>('sim')
   const [busy, setBusy] = useState<string | null>('Python motoru yükleniyor…')
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [bootFailed, setBootFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  // Senaryo ya da ayar her değiştiğinde artar. Eski döneme ait geç gelen
+  // yanıtlar (karşılaştırma, kayıt, ağ) yeni senaryoya yazılmaz.
+  const epoch = useRef(0)
 
   const [compare, setCompare] = useState<CompareResult | null>(null)
   const [pair, setPair] = useState<[string, string]>(['p0', 'p1'])
   const [pairTraces, setPairTraces] = useState<Record<string, Trace>>({})
-  const [cmpTime, setCmpTime] = useState(0)
+  const [cmpClock] = useState(() => new Clock())
+  const [cmpTime, setCmpPanelTime] = useState(0)
+  const setCmpTime = useCallback(
+    (t: number) => {
+      cmpClock.set(t)
+      setCmpPanelTime(t)
+    },
+    [cmpClock],
+  )
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const job = useRef<CompareJob | null>(null)
   const [cmpPlaying, setCmpPlaying] = useState(false)
   const [bench, setBench] = useState<BenchmarkResult | null>(null)
 
@@ -66,6 +107,11 @@ export default function App() {
 
   // 1) Python motoru, senaryolar
   useEffect(() => {
+    engine.onCrash((e) => {
+      setPlaying(false)
+      setBootFailed(true)
+      setError(`Python motoru durdu: ${e.message}`)
+    })
     engine
       .init()
       .then(() => Promise.all([engine.scenarios(), engine.policies()]))
@@ -83,37 +129,69 @@ export default function App() {
         setReady(true)
         setBusy(null)
       })
-      .catch(fail('Python motoru başlatılamadı'))
-  }, [])
+      .catch((e: Error) => {
+        setBusy(null)
+        setBootFailed(true)
+        fail('Python motoru başlatılamadı')(e)
+      })
+  }, [attempt])
+  const retryBoot = () => {
+    setError(null)
+    setBootFailed(false)
+    setReady(false)
+    setScenarioId('')
+    setSt(null)
+    setNet(null)
+    setBusy('Python motoru yükleniyor…')
+    setAttempt((n) => n + 1)
+  }
 
   // 2) Senaryo, tohum veya ayarlar değişince yeni oturum
+  const cancelCompare = useCallback(() => {
+    job.current?.cancel()
+    job.current = null
+    setProgress(null)
+  }, [])
   const startSession = useCallback(
     (o: Opts) => {
       if (!scenario) return
+      const mine = ++epoch.current
+      const current = () => epoch.current === mine
+      cancelCompare()
+      setCompare(null)
+      setPairTraces((o) => (Object.keys(o).length ? {} : o))
+      setCmpPlaying(false)
+      setCmpTime(0)
       setPlaying(false)
+      setPick(null)
       setBusy('Simülasyon hazırlanıyor…')
       engine
         .sessionNew({ scenario: scenario.id, policy: o.policy, routing: o.routing, seed: o.seed, auto_calls: o.auto_calls, overrides: o.overrides })
         .then((s) => {
+          if (!current()) return
           setSt(s)
           setTime(0)
           setReport(null)
           setSelected(null)
+          setNotice(null)
           setError(null)
         })
-        .catch(fail('Simülasyon kurulamadı'))
-        .finally(() => setBusy(null))
+        .catch((e: Error) => current() && fail('Simülasyon kurulamadı')(e))
+        .finally(() => current() && setBusy(null))
     },
-    [scenario],
+    [scenario, cancelCompare, setCmpTime, setTime],
   )
   useEffect(() => {
     if (!ready || !scenario) return
     setNet(null)
-    setCompare(null)
-    setPairTraces({})
+    setSt(null)
     setBench(null)
-    engine.network(scenario.id).then(setNet, fail('Ağ yüklenemedi'))
-    startSession({ ...opts, seed: opts.seed })
+    startSession(opts)
+    const mine = epoch.current
+    engine.network(scenario.id).then(
+      (n) => epoch.current === mine && setNet(n),
+      (e: Error) => epoch.current === mine && fail('Ağ yüklenemedi')(e),
+    )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, scenario])
 
@@ -122,50 +200,129 @@ export default function App() {
 
   // 3) Oynatma: ekran saati akar, motor ~5 kez/sn o saate getirilir.
   const syncing = useRef(false)
-  const timeRef = useRef(0)
-  timeRef.current = time
+  const stNow = useRef(0)
+  stNow.current = st?.now ?? 0
   useEffect(() => {
     if (!playing) return
     let raf = 0
     let last = performance.now()
+    let panel = last
     const tick = (now: number) => {
-      const dt = (now - last) / 1000
+      const t = clock.t + ((now - last) / 1000) * speed
       last = now
-      setTime((t) => t + dt * speed)
+      if (now - panel >= PANEL_MS) {
+        panel = now
+        setTime(t)
+      } else clock.set(t)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     const iv = setInterval(() => {
-      if (syncing.current) return
+      // Geçmiş izlenirken motorun ilerlemesi gerekmez; kayıt zaten elde.
+      if (syncing.current || clock.t <= stNow.current) return
       syncing.current = true
+      const mine = epoch.current
       engine
-        .advanceTo(timeRef.current)
+        .advanceTo(clock.t)
         .then((s) => {
+          if (epoch.current !== mine) return
           setSt(s)
-          const done = timeRef.current >= s.end || (timeRef.current >= s.duration_s && s.stats.active_calls === 0)
+          const done = clock.t >= s.end || (clock.t >= s.duration_s && s.stats.active_calls === 0)
           if (done) setPlaying(false)
         })
-        .catch(fail('Simülasyon ilerletilemedi'))
+        .catch((e: Error) => {
+          if (epoch.current !== mine) return
+          setPlaying(false) // hata varken saat akmaya devam etmesin
+          fail('Simülasyon ilerletilemedi')(e)
+        })
         .finally(() => (syncing.current = false))
     }, 200)
     return () => {
       cancelAnimationFrame(raf)
       clearInterval(iv)
+      setTime(clock.t)
     }
-  }, [playing, speed])
+  }, [playing, speed, clock, setTime])
 
-  // Komutlar: önce motoru ekrandaki saate getir, sonra işlemi yap.
-  const run = async (fn: () => Promise<SessionState>, keepTime = false) => {
+  const past = !!st && !playing && time < st.now - 0.5
+
+  // Komutlar: önce motoru ekrandaki saate getir (ileri ya da geri), sonra işlemi yap.
+  const run = async (fn: () => Promise<SessionState>, { keepTime = false, sync = true } = {}): Promise<SessionState | null> => {
     setPlaying(false)
+    const mine = epoch.current
+    const slow = window.setTimeout(() => setBusy('Hesaplanıyor…'), 400)
     try {
-      if (st && timeRef.current > st.now) await engine.advanceTo(timeRef.current)
+      const t = clock.t
+      if (sync && st && t > st.now) await engine.advanceTo(t)
+      else if (sync && st && t < st.now - 0.5) {
+        const back = await engine.rewindTo(t)
+        if (epoch.current !== mine) return null
+        setSt(back)
+        setReport(null)
+        setSelected(null)
+      }
       const s = await fn()
+      if (epoch.current !== mine) return null
       setSt(s)
       if (!keepTime) setTime(s.now)
       setError(null)
+      return s
     } catch (e) {
-      setError((e as Error).message)
+      if (epoch.current === mine) setError((e as Error).message)
+      return null
+    } finally {
+      window.clearTimeout(slow)
+      if (epoch.current === mine) setBusy(null)
     }
+  }
+  const reset = () => {
+    run(() => engine.reset(), { sync: false }).then((s) => {
+      if (!s) return
+      setReport(null)
+      setSelected(null)
+      setNotice(null)
+      setPick(null)
+    })
+  }
+  // Harita dışına düşen çağrı yalnızca günlüğe değil, görünür bir uyarıya da yazılır.
+  const addCall = (lat: number, lon: number, prio: number, type?: string) => {
+    setPick(null)
+    setNotice(null)
+    run(() => engine.addCall(lat, lon, prio, type)).then((s) => {
+      const n = s?.notes[s.notes.length - 1]
+      if (n?.text.includes('haritanın dışında')) setNotice(n.text[0].toLocaleUpperCase('tr') + n.text.slice(1))
+    })
+  }
+  const closeRoad = (lat: number, lon: number, minutes: number | null) => {
+    setPick(null)
+    run(() => engine.closeRoad(lat, lon, minutes))
+  }
+  const makeReport = async () => {
+    if (!scenario) return
+    const mine = epoch.current
+    try {
+      if (st && clock.t > st.now) await run(() => engine.advanceTo(clock.t), { keepTime: true })
+      const rep = await engine.report()
+      if (epoch.current !== mine) return
+      setReport({ ...rep, at: stNow.current })
+      if (!bench) {
+        // v1'deki gibi: rapor, algoritma performans testini de içerir.
+        const b = await engine.benchmark(scenario.id, 50)
+        if (epoch.current === mine) setBench(b)
+      }
+    } catch (e) {
+      if (epoch.current === mine) fail('Rapor oluşturulamadı')(e as Error)
+    }
+  }
+  // Kaydırıcı sürüklenirken her ara değer için değil, durunca hesapla.
+  const seekTimer = useRef(0)
+  const seek = (t: number) => {
+    setPlaying(false)
+    setTime(t)
+    window.clearTimeout(seekTimer.current)
+    seekTimer.current = window.setTimeout(() => {
+      if (clock.t > stNow.current) run(() => engine.advanceTo(clock.t), { keepTime: true })
+    }, 120)
   }
 
   // Boşluk: oynat/duraklat
@@ -182,69 +339,99 @@ export default function App() {
     return () => window.removeEventListener('keydown', f)
   }, [tab])
 
-  // 4) Karşılaştırma: önceden hesaplanmış istatistik (yoksa tarayıcıda hesapla) + iki kayıt
+  // 4) Karşılaştırma: önceden hesaplanmış istatistik (yoksa tarayıcıda, ayrı işçilerde) + iki kayıt
   const loadCompare = useCallback(
     async (computeSeeds?: number) => {
       if (!scenario) return
-      setBusy(computeSeeds ? `${computeSeeds} tohum × ${policies.length} politika hesaplanıyor…` : 'Karşılaştırma yükleniyor…')
+      cancelCompare()
+      const mine = epoch.current
+      const current = () => epoch.current === mine
+      const custom = Object.keys(opts.overrides).length > 0
+      const placeholder: CompareJob = { result: new Promise(() => {}), cancel: () => {} }
+      job.current = placeholder
       try {
-        let res: CompareResult | null = null
-        const custom = Object.keys(opts.overrides).length > 0
         if (!computeSeeds && !custom) {
           const r = await fetch(`${STATIC}/${scenario.id}/compare.json`).catch(() => null)
-          if (r?.ok) res = await r.json().catch(() => null) // önceden hesaplanmış dosya yoksa tarayıcıda hesapla
+          const ready: CompareResult | null = r?.ok ? await r.json().catch(() => null) : null
+          if (!current() || job.current !== placeholder) return
+          if (ready) {
+            job.current = null
+            setCompare(ready)
+            return
+          }
         }
-        res ??= await engine.compare(scenario.id, policies.map((p) => p.id), computeSeeds ?? 10, opts.overrides)
+        const total = computeSeeds ?? 10
+        setProgress({ done: 0, total })
+        const started = engine.compareJob(
+          scenario.id,
+          policies.map((p) => p.id),
+          total,
+          opts.overrides,
+          (done) => job.current === started && setProgress({ done, total }),
+        )
+        job.current = started
+        const res = await started.result
+        if (!current() || job.current !== started) return
         setCompare(res)
       } catch (e) {
+        if (e instanceof Cancelled || !current()) return
         setError(`Karşılaştırma yüklenemedi: ${(e as Error).message}`)
       }
-      setBusy(null)
+      job.current = null
+      setProgress(null)
     },
-    [scenario, policies, opts.overrides],
+    [scenario, policies, opts.overrides, cancelCompare],
   )
+  const autoLoaded = useRef(-1)
   useEffect(() => {
     if (tab !== 'compare' || !scenario || !ready) return
-    if (!compare) loadCompare()
-    const missing = pair.filter((p) => !pairTraces[p])
+    const mine = epoch.current
+    if (!compare && autoLoaded.current !== mine) {
+      autoLoaded.current = mine // iptal edilen hesap kendiliğinden yeniden başlamaz
+      loadCompare()
+    }
+    const missing = [...new Set(pair)].filter((p) => !pairTraces[p])
     if (missing.length)
       Promise.all(missing.map((p) => engine.simulate(scenario.id, p, opts.seed, opts.overrides)))
-        .then((list) => setPairTraces((o) => ({ ...o, ...Object.fromEntries(list.map((t) => [t.meta.policy, t])) })))
-        .catch(fail('Karşılaştırma simülasyonu çalışmadı'))
+        .then((list) => epoch.current === mine && setPairTraces((o) => ({ ...o, ...Object.fromEntries(list.map((t) => [t.meta.policy, t])) })))
+        .catch((e: Error) => epoch.current === mine && fail('Karşılaştırma simülasyonu çalışmadı')(e))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, scenario, ready, pair, compare])
+  }, [tab, scenario, ready, pair, pairTraces, compare, opts])
   const pbA = useMemo(() => (net && pairTraces[pair[0]] ? new Playback(pairTraces[pair[0]], net) : null), [net, pairTraces, pair])
   const pbB = useMemo(() => (net && pairTraces[pair[1]] ? new Playback(pairTraces[pair[1]], net) : null), [net, pairTraces, pair])
-  const cmpEnd = pbA?.end ?? 0
+  const cmpEnd = Math.max(pbA?.end ?? 0, pbB?.end ?? 0)
   useEffect(() => {
     if (!cmpPlaying) return
     let raf = 0
     let last = performance.now()
+    let panel = last
     const tick = (now: number) => {
-      const dt = (now - last) / 1000
+      const t = Math.min(cmpEnd, cmpClock.t + ((now - last) / 1000) * speed)
       last = now
-      setCmpTime((t) => {
-        const nt = t + dt * speed
-        if (nt >= cmpEnd) {
-          setCmpPlaying(false)
-          return cmpEnd
-        }
-        return nt
-      })
-      raf = requestAnimationFrame(tick)
+      if (now - panel >= PANEL_MS || t >= cmpEnd) {
+        panel = now
+        setCmpTime(t)
+      } else cmpClock.set(t)
+      if (t >= cmpEnd) setCmpPlaying(false)
+      else raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [cmpPlaying, speed, cmpEnd])
+    return () => {
+      cancelAnimationFrame(raf)
+      setCmpTime(cmpClock.t)
+    }
+  }, [cmpPlaying, speed, cmpEnd, cmpClock, setCmpTime])
 
   const runBench = (pairs: number) => {
     if (!scenario) return
     setBusy(`${pairs} rastgele rota üç algoritmayla hesaplanıyor…`)
+    setError(null)
+    const mine = epoch.current
     engine
       .benchmark(scenario.id, pairs)
-      .then(setBench)
-      .catch(fail('Performans testi çalışmadı'))
-      .finally(() => setBusy(null))
+      .then((b) => epoch.current === mine && setBench(b))
+      .catch((e: Error) => epoch.current === mine && fail('Performans testi çalışmadı')(e))
+      .finally(() => epoch.current === mine && setBusy(null))
   }
 
   const basemap = scenario ? scenario.network_kind !== 'grid' : false
@@ -337,7 +524,7 @@ export default function App() {
             <div className="split">
               {[pbA, pbB].map((p, i) => (
                 <div className="map-wrap" key={i}>
-                  {net && <MapView net={net} playback={p} time={cmpTime} basemap={basemap} dark={dark} compact />}
+                  {net && <MapView net={net} playback={p} clock={cmpClock} basemap={basemap} dark={dark} compact />}
                   <div className="map-badge">
                     <select
                       value={pair[i]}
@@ -368,7 +555,7 @@ export default function App() {
                 <MapView
                   net={net}
                   playback={pb}
-                  time={time}
+                  clock={clock}
                   basemap={basemap}
                   dark={dark}
                   onSelectIncident={setSelected}
@@ -388,14 +575,8 @@ export default function App() {
                   pick={pick}
                   types={types}
                   onCancel={() => setPick(null)}
-                  onCreate={(prio, type) => {
-                    run(() => engine.addCall(pick[1], pick[0], prio, type))
-                    setPick(null)
-                  }}
-                  onCloseRoad={(minutes) => {
-                    run(() => engine.closeRoad(pick[1], pick[0], minutes))
-                    setPick(null)
-                  }}
+                  onCreate={(prio, type) => addCall(pick[1], pick[0], prio, type)}
+                  onCloseRoad={(minutes) => closeRoad(pick[1], pick[0], minutes)}
                 />
               )}
             </div>
@@ -405,10 +586,7 @@ export default function App() {
               playing={playing}
               speed={speed}
               onToggle={() => setPlaying((x) => !x)}
-              onSeek={(t) => {
-                setTime(t)
-                if (st && t > st.now) run(() => engine.advanceTo(t), true)
-              }}
+              onSeek={seek}
               onSpeed={setSpeed}
             >
               <button className="ctl" onClick={() => run(() => engine.step())} title="Bir sonraki olaya kadar ilerlet">
@@ -419,7 +597,7 @@ export default function App() {
                 <span aria-hidden>⏩</span>
                 <span>15 dk</span>
               </button>
-              <button className="ctl" onClick={() => run(() => engine.reset())} title="Simülasyonu sıfırla">
+              <button className="ctl" onClick={reset} title="Simülasyonu sıfırla">
                 <span aria-hidden>↺</span>
                 <span>Sıfırla</span>
               </button>
@@ -432,7 +610,21 @@ export default function App() {
         {error && (
           <div className="error" role="alert">
             {error}
-            <button className="link" onClick={() => setError(null)}>
+            {bootFailed ? (
+              <button className="link" onClick={retryBoot}>
+                Yeniden dene
+              </button>
+            ) : (
+              <button className="link" onClick={() => setError(null)}>
+                Kapat
+              </button>
+            )}
+          </div>
+        )}
+        {notice && tab === 'sim' && (
+          <div className="notice" role="status">
+            {notice}
+            <button className="link" onClick={() => setNotice(null)}>
               Kapat
             </button>
           </div>
@@ -448,35 +640,47 @@ export default function App() {
             pick={pick}
             onPick={setPick}
             latlon={latlon}
-            onAddCall={(lat, lon, prio, type) => {
-              run(() => engine.addCall(lat, lon, prio, type))
-              setPick(null)
-            }}
+            onAddCall={addCall}
             onTestPoints={() => run(() => engine.addTestPoints())}
-            onPolicy={(p) => {
-              setOpts((o) => ({ ...o, policy: p }))
-              run(() => engine.setPolicy(p), true)
-            }}
-            onRouting={(r) => {
-              setOpts((o) => ({ ...o, routing: r }))
-              run(() => engine.setRouting(r), true)
-            }}
-            onCloseRoad={(lat, lon, minutes) => {
-              run(() => engine.closeRoad(lat, lon, minutes))
-              setPick(null)
-            }}
+            onPolicy={(p) => run(() => engine.setPolicy(p), { keepTime: true })}
+            onRouting={(r) => run(() => engine.setRouting(r), { keepTime: true })}
+            onCloseRoad={closeRoad}
             onReopenRoad={(u, v) => run(() => engine.reopenRoad(u, v))}
-            onReport={() => engine.report().then(setReport, fail('Rapor oluşturulamadı'))}
+            onReport={makeReport}
+            bench={bench}
+            past={past}
+            onLive={() => setTime(st.now)}
             report={report}
             selected={selected}
             onSelect={setSelected}
           />
         )}
+        {tab === 'compare' && progress && (
+          <div className="progress" role="status">
+            <div>
+              <span>
+                {policies.length} politika hesaplanıyor: {progress.done}/{progress.total} tohum
+              </span>
+              <button className="link" onClick={cancelCompare}>
+                İptal
+              </button>
+            </div>
+            <progress max={progress.total} value={progress.done} />
+            <span className="muted">Bu sırada uygulamayı kullanabilirsiniz.</span>
+          </div>
+        )}
+        {tab === 'compare' && !compare && !progress && ready && (
+          <div className="panel-body">
+            <button className="secondary" onClick={() => loadCompare()}>
+              Karşılaştırmayı hesapla
+            </button>
+          </div>
+        )}
         {tab === 'compare' && compare && (
           <>
             <ComparePanel result={compare} />
             <div className="panel-body">
-              <button className="secondary" onClick={() => loadCompare(30)}>
+              <button className="secondary" disabled={!!progress} onClick={() => loadCompare(30)}>
                 Tarayıcıda yeniden hesapla (30 tohum)
               </button>
             </div>
@@ -494,10 +698,10 @@ export default function App() {
               setScenarioId(id)
             }}
             onApply={(o) => {
-              setOpts(o)
-              setCompare(null)
-              setPairTraces({})
-              startSession(o)
+              // Politika ve rota Simülasyon sekmesinden değiştirilmiş olabilir: son seçim korunur.
+              const next = { ...o, ...(st && { policy: st.options.policy, routing: st.options.routing }), overrides: normalize(o.overrides, scenario) }
+              setOpts(next)
+              startSession(next)
             }}
           />
         )}
@@ -532,7 +736,7 @@ function QuickCall({
         <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Olay tipi">
           {types.map((t) => (
             <option key={t} value={t}>
-              {t.replace(/_/g, ' ')}
+              {typeLabel(t)}
             </option>
           ))}
         </select>
@@ -587,6 +791,14 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
   const ov = draft.overrides
   const stations = ov.stations ?? scenario.stations.map((s) => ({ vehicles: { ...s.vehicles } }))
   const dirty = JSON.stringify(draft) !== JSON.stringify(opts)
+  const hours = ov.duration_h ?? scenario.duration_h
+  const problem = !Number.isInteger(draft.seed)
+    ? 'Tohum bir tam sayı olmalı.'
+    : !(hours >= 1 && hours <= 24)
+      ? 'Süre 1 ile 24 saat arasında olmalı.'
+      : stations.some((x) => Object.values(x.vehicles).some((n) => !Number.isInteger(n) || n < 0 || n > 20))
+        ? 'Araç sayıları 0 ile 20 arasında tam sayı olmalı.'
+        : null
   const setOv = (o: Overrides) => setDraft({ ...draft, overrides: { ...ov, ...o } })
 
   return (
@@ -611,7 +823,7 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
         <h3>Simülasyon</h3>
         <label>
           <span>Tohum (aynı tohum = aynı otomatik çağrılar)</span>
-          <input type="number" value={draft.seed} onChange={(e) => setDraft({ ...draft, seed: Number(e.target.value) })} />
+          <input type="number" step={1} value={numText(draft.seed)} onChange={(e) => setDraft({ ...draft, seed: numValue(e.target.value) })} />
         </label>
         <label className="check">
           <input type="checkbox" checked={draft.auto_calls} onChange={(e) => setDraft({ ...draft, auto_calls: e.target.checked })} />
@@ -640,7 +852,7 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
         )}
         <label>
           <span>Süre (saat)</span>
-          <input type="number" min={1} max={24} value={ov.duration_h ?? scenario.duration_h} onChange={(e) => setOv({ duration_h: Number(e.target.value) })} />
+          <input type="number" min={1} max={24} value={numText(ov.duration_h ?? scenario.duration_h)} onChange={(e) => setOv({ duration_h: numValue(e.target.value) })} />
         </label>
       </section>
 
@@ -674,9 +886,9 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
                         min={0}
                         max={20}
                         aria-label={`${s.name} ${KIND_LABEL[k as VehicleKind]} sayısı`}
-                        value={stations[i].vehicles[k] ?? 0}
+                        value={numText(stations[i].vehicles[k] ?? 0)}
                         onChange={(e) => {
-                          const next = stations.map((x, j) => (j === i ? { vehicles: { ...x.vehicles, [k]: Number(e.target.value) } } : x))
+                          const next = stations.map((x, j) => (j === i ? { vehicles: { ...x.vehicles, [k]: numValue(e.target.value) } } : x))
                           setOv({ stations: next })
                         }}
                       />
@@ -690,12 +902,13 @@ function Settings({ scenarios, scenario, opts, onScenario, onApply }: { scenario
       </section>
 
       <div className="actions">
-        <button className="primary" disabled={!dirty} onClick={() => onApply(draft)}>
+        <button className="primary" disabled={!dirty || !!problem} onClick={() => onApply(draft)}>
           Uygula ve yeniden başlat
         </button>
         <button className="link" onClick={() => onApply({ ...draft, overrides: {}, seed: scenario.seed, auto_calls: true })}>
           Varsayılana dön
         </button>
+        {problem && <span className="field-error">{problem}</span>}
       </div>
     </div>
   )

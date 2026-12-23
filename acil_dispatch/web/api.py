@@ -28,6 +28,9 @@ class Overrides(BaseModel):
     arrival_scale: float | None = None
     duration_h: float | None = None
     stations: list[dict] | None = None
+    # Trafik başlangıç saati (0..23); açıkça null verilirse trafik kapanır, hiç
+    # verilmezse senaryonun kendi ayarı geçerlidir.
+    traffic: int | None = None
 
 
 class SimulateRequest(BaseModel):
@@ -56,7 +59,7 @@ def _check(scenario: str, policies: list[str]) -> None:
 
 
 def _ov(o: Overrides | None) -> dict | None:
-    return o.model_dump(exclude_none=True) if o else None
+    return o.model_dump(exclude_unset=True) if o else None
 
 
 @app.get("/api/health")

@@ -12,7 +12,7 @@ Bu yüzden GitHub Pages'teki herkese açık demo da tamamen etkileşimlidir, sun
 | --- | --- |
 | 1. Bir adım ilerlet | "1 olay" düğmesi |
 | 2. 15 dakika ileri sar | "15 dk" düğmesi; ayrıca oynat/duraklat (10×–300×) |
-| 3. Elle çağrı oluştur (enlem, boylam, öncelik) | Haritaya dokun ve önceliği seç, ya da enlem/boylam gir |
+| 3. Elle çağrı oluştur (enlem, boylam, öncelik) | Haritaya dokun ve önceliği seç, ya da enlem/boylam gir (`41.0082` veya `41,0082`) |
 | 4. Test koordinatları ekle (5 nokta) | "5 test noktası ekle" |
 | 5. Algoritma seç (dijkstra/astar/greedy/auto) | Rota algoritması seçimi, simülasyon sürerken de değişir |
 | 6. Performans testi | "Performans" sekmesi |
@@ -20,13 +20,17 @@ Bu yüzden GitHub Pages'teki herkese açık demo da tamamen etkileşimlidir, sun
 | 8. Durum raporu | Sayaçlar ve araç tablosu (durum, son rotanın algoritması, mesafe, olay) |
 | 9. Öncelikli kuyruk durumu | "Öncelikli kuyruk" tablosu ve öncelik dağılımı |
 | 10. Simülasyonu sıfırla | "Sıfırla" |
-| 0. Çıkış ve rapor | "Raporu oluştur" |
+| 0. Çıkış ve rapor | "Raporu oluştur" (algoritma performans testi dahil) |
 
 v2 eklentileri: ambulans, itfaiye ve polis; olay tipine göre çok araçlı ekip; atama politikası seçimi; tohumla
 tekrarlanabilir otomatik çağrılar (kapatılabilir); istasyon başına araç sayısı ve çağrı yoğunluğu ayarı.
 
+**Geri sarma:** zaman çubuğu geri çekilince sayaçlar, kuyruk ve araçlar o ana göre gösterilir. O anda bir işlem
+yapılırsa (ör. yeni çağrı) motor aynı komutları baştan oynatıp o ana döner ve simülasyon oradan devam eder.
+
 **Karşılaştır:** aynı tohumlarda politikaların metrikleri (ortalama ± %95 GA), eşleştirilmiş Wilcoxon testi, iki
 politikanın yan yana senkron oynatılması. 30 tohumluk sonuç derlemede hesaplanır, istenirse tarayıcıda yeniden hesaplanır.
+Tarayıcıdaki hesap ayrı işçilerde sürer: simülasyon bu sırada kullanılabilir, hesap iptal edilebilir.
 
 **Performans:** v1'deki 50 denemelik test: Dijkstra, A* ve Greedy için ortalama süre, rota mesafesi ve bellek;
 ek olarak genişletilen düğüm sayısı ve en kısa rotaya oran (%95 GA ile).

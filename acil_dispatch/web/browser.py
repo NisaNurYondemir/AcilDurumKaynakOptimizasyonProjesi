@@ -32,7 +32,7 @@ def session_new(scenario: str, policy: str = "p1", routing: str = "dijkstra",
 
 SESSION_METHODS = {"state", "step", "advance_to", "advance_by", "add_call", "add_test_points",
                    "set_policy", "set_routing", "reset", "report", "queue", "vehicles",
-                   "close_road", "reopen_road"}
+                   "close_road", "reopen_road", "rewind_to"}
 
 
 def call(method: str, args_json: str = "{}") -> str:
@@ -50,9 +50,12 @@ def call(method: str, args_json: str = "{}") -> str:
         out = service.compare(args["scenario"], args["policies"], int(args.get("seeds", 10)),
                               args.get("overrides"))
     elif method == "benchmark":
-        _, g = service._scenario(args["scenario"], None)
-        from .session import benchmark
-        out = service.clean(benchmark(g, int(args.get("pairs", 50)), int(args.get("seed", 0))))
+        out = service.routing_benchmark(args["scenario"], args.get("pairs", 50), args.get("seed", 0))
+    elif method == "compare_runs":      # tek tohum: arayüz ilerlemeyi gösterip iptal edebilsin
+        out = service.compare_runs(args["scenario"], args["policies"], int(args["index"]),
+                                   args.get("overrides"))
+    elif method == "compare_summary":
+        out = service.compare_summary(args["scenario"], args["policies"], args["runs"])
     elif method == "session_new":
         out = session_new(**args)
     elif method in SESSION_METHODS:

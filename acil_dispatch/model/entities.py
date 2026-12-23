@@ -54,13 +54,16 @@ class Trip:
     """
     path: list
     times: list[float]
+    # Aracın ``path[0]`` düğümünde olacağı (en erken yola çıkabileceği) an. Hareket
+    # saatinden önce olabilir: çıkış hazırlığı ve devriye molası bu arada geçer.
+    ready: float | None = None
 
     @classmethod
-    def build(cls, path: list, start_time: float, edge_time) -> "Trip":
+    def build(cls, path: list, start_time: float, edge_time, ready: float | None = None) -> "Trip":
         times = [start_time]
         for u, v in zip(path, path[1:]):
             times.append(times[-1] + edge_time(u, v))
-        return cls(path=path, times=times)
+        return cls(path=path, times=times, ready=start_time if ready is None else ready)
 
     @property
     def end_time(self) -> float:
@@ -97,9 +100,11 @@ class Vehicle:
                                                VehicleState.AT_HOSPITAL):
             return self.node, now
         if now <= self.trip.times[0]:
-            # Yolculuk henüz başlamadı (devriye molası, çıkış hazırlığı): araç
-            # başlangıç düğümünde ve hemen yola çıkabilir.
-            return self.trip.path[0], now
+            # Yolculuk henüz başlamadı. Araç ya başlangıç düğümünde bekliyor (devriye
+            # molası, çıkış hazırlığı) ve hemen çıkabilir, ya da önceki kenarın
+            # üstünde ve o düğüme ``ready`` anında varacak.
+            ready = self.trip.ready if self.trip.ready is not None else self.trip.times[0]
+            return self.trip.path[0], max(now, ready)
         return self.trip.next_stop(now)
 
     def __str__(self) -> str:
@@ -164,6 +169,8 @@ class Incident:
     hospital_arrival: float | None = None                # hastanın hastaneye vardığı an
     work_started: float | None = None                    # olay yerindeki işin başladığı an
     partial: bool = False                                # iş eksik ekiple başladı
+    partial_due: float | None = None                     # eksik ekiple başlama süresinin dolacağı an
+    req_log: list = field(default_factory=list)          # [(zaman, gereksinimler)]: büyüme/eksik ekip geçmişi
 
     def open_slots(self) -> dict:
         """Henüz araç atanmamış gereksinimler: {tip: eksik adet}."""
@@ -188,8 +195,11 @@ class Incident:
 
     @property
     def full_team_arrival(self) -> float:
-        """Gereken araç kümesinin tamamının olay yerine vardığı an."""
-        if len(self.arrivals) < self.total_required:
+        """Gereken araç kümesinin tamamının olay yerine vardığı an.
+
+        Eksik ekiple başlanan olayda ekip hiç tamamlanmamıştır: sonsuz.
+        """
+        if self.partial or len(self.arrivals) < self.total_required:
             return math.inf
         return max(self.arrivals.values())
 

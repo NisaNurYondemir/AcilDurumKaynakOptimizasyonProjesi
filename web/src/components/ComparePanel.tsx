@@ -15,7 +15,7 @@ const fmt = (x: number | null | undefined, d = 2) => (x == null ? '–' : x.toFi
 function MetricRow({ result, field, label }: { result: CompareResult; field: string; label: string }) {
   const [hover, setHover] = useState<string | null>(null)
   const ps = result.policies
-  const vals = ps.map((p) => result.summary[p]?.[field]).filter(Boolean) as { mean: number | null; ci: number | null }[]
+  const vals = ps.map((p) => result.summary[p]?.[field]).filter((v) => v?.mean != null) as { mean: number | null; ci: number | null }[]
   const lo = Math.min(...vals.map((v) => (v.mean ?? 0) - (v.ci ?? 0)))
   const hi = Math.max(...vals.map((v) => (v.mean ?? 0) + (v.ci ?? 0)))
   if (!vals.length || !Number.isFinite(lo)) return null
@@ -162,8 +162,9 @@ export function ComparePanel({ result }: Props) {
                   </b>{' '}
                   {fieldLabel[t.field]}: {t.mean_diff == null ? '–' : `${t.mean_diff > 0 ? '+' : ''}${t.mean_diff.toFixed(2)}`}{' '}
                   <span className={t.p_value != null && t.p_value < 0.05 ? 'sig' : 'muted'}>
-                    (p = {t.p_value == null ? '–' : t.p_value < 0.001 ? '<0.001' : t.p_value.toFixed(3)}
-                    {t.p_value != null && t.p_value < 0.05 ? ', anlamlı' : ', anlamlı değil'})
+                    {t.p_value == null
+                      ? '(p hesaplanamadı)'
+                      : `(p ${t.p_value < 0.001 ? '< 0.001' : `= ${t.p_value.toFixed(3)}`}, ${t.p_value < 0.05 ? 'anlamlı' : 'anlamlı değil'})`}
                   </span>
                 </li>
               ))}

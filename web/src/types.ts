@@ -44,6 +44,7 @@ export interface IncidentRec {
   service: number
   requirements: Record<string, number>
   assigned: Record<string, number[]>
+  req_log?: [number, Record<string, number>][] // gereksinimin geçmişi (büyüme, eksik ekip)
   arrivals: Record<string, number>
   transport?: boolean
   hospital?: number | null
@@ -84,6 +85,8 @@ export interface Metrics {
   patrol_dispatches?: number
   partial_starts?: number
   closure_reroutes?: number
+  partial_pct?: number | null
+  pending?: number // çözülmemişler içinde hâlâ araç bekleyenler
 }
 
 export interface Trace {

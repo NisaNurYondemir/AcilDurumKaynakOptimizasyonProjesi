@@ -224,6 +224,36 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2 * r * math.asin(math.sqrt(a))
 
 
+def point_segment_sq(ax: float, ay: float, bx: float, by: float) -> float:
+    """Başlangıç noktasının (0, 0) A–B doğru parçasına uzaklığının karesi."""
+    dx, dy = bx - ax, by - ay
+    q = dx * dx + dy * dy
+    t = 0.0 if q == 0 else min(1.0, max(0.0, -(ax * dx + ay * dy) / q))
+    return (ax + t * dx) ** 2 + (ay + t * dy) ** 2
+
+
+def nearest_edge_latlon(g: nx.DiGraph, lat: float, lon: float) -> tuple[tuple, float]:
+    """Enlem/boylama en yakın yol ve ona uzaklık (m).
+
+    Uzaklık yolun haritada çizilen kıvrımlı çizgisine göre ölçülür; orta
+    noktaya göre ölçmek, uzun yolların ucuna dokununca komşu yolu seçerdi.
+    """
+    my = math.radians(1) * 6_371_000.0
+    mx = my * math.cos(math.radians(lat))
+    nodes = g.nodes
+    best, best_sq = None, math.inf
+    for u, v, d in g.edges(data=True):
+        pts = d.get("geom_ll") or ((nodes[u]["lon"], nodes[u]["lat"]), (nodes[v]["lon"], nodes[v]["lat"]))
+        ax, ay = (pts[0][0] - lon) * mx, (pts[0][1] - lat) * my
+        for x, y in pts[1:]:
+            bx, by = (x - lon) * mx, (y - lat) * my
+            sq = point_segment_sq(ax, ay, bx, by)
+            if sq < best_sq:
+                best, best_sq = (u, v), sq
+            ax, ay = bx, by
+    return best, math.sqrt(best_sq)
+
+
 def nearest_node_latlon(g: nx.DiGraph, lat: float, lon: float) -> tuple[int, float]:
     """Enlem/boylama en yakın düğüm ve ona olan kuş uçuşu mesafe (m)."""
     best = min(g.nodes, key=lambda n: (g.nodes[n]["lat"] - lat) ** 2

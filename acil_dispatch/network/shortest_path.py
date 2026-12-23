@@ -43,9 +43,9 @@ class SearchTree:
 
 
 def _neighbors(g: nx.DiGraph, u: Node, reverse: bool) -> Iterable[tuple[Node, dict]]:
-    if reverse:
-        return ((v, d) for v, _, d in g.in_edges(u, data=True))
-    return ((v, d) for _, v, d in g.out_edges(u, data=True))
+    # Komşuluk sözlüğü doğrudan okunur: in_edges/out_edges görünümleri aynı sırayı
+    # verir ama her düğümde nesne kurduğu için aramayı belirgin yavaşlatır.
+    return (g._pred if reverse else g._succ)[u].items()
 
 
 def dijkstra(g: nx.DiGraph, source: Node, target: Node | None = None,

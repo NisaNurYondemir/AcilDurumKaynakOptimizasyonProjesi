@@ -6,12 +6,13 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Network } from '../types'
 import type { Playback } from '../playback'
+import type { Clock } from '../clock'
 import { CLOSED_COLOR, HOSPITAL_COLOR, KIND_COLOR, KIND_LABEL, STATE_LABEL, trafficColor } from '../labels'
 
 interface Props {
   net: Network
   playback: Playback | null
-  time: number
+  clock: Clock
   basemap: boolean
   dark: boolean
   onSelectIncident?: (id: number) => void
@@ -111,12 +112,12 @@ const kindColorExpr = [
   '#888',
 ] as unknown as maplibregl.ExpressionSpecification
 
-export function MapView({ net, playback, time, basemap, dark, onSelectIncident, onPick, pick, compact }: Props) {
+export function MapView({ net, playback, clock, basemap, dark, onSelectIncident, onPick, pick, compact }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const ready = useRef(false)
-  const latest = useRef({ playback, time, onPick, onSelectIncident, pick })
-  latest.current = { playback, time, onPick, onSelectIncident, pick }
+  const latest = useRef({ playback, clock, onPick, onSelectIncident, pick })
+  latest.current = { playback, clock, onPick, onSelectIncident, pick }
 
   // Harita bir kez kurulur; ağ, altlık veya tema değişince stil yeniden kurulur.
   useEffect(() => {
@@ -245,6 +246,22 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
           'circle-stroke-width': 2,
         },
       })
+      if (!compact) {
+        // Araç numarası simgenin üstünde, çağrı numarası altında.
+        m.addLayer({
+          id: 'incident-tags',
+          type: 'symbol',
+          source: 'incidents',
+          layout: { 'icon-image': ['get', 'tag'], 'icon-offset': [0, 17], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        })
+        m.addLayer({
+          id: 'vehicle-tags',
+          type: 'symbol',
+          source: 'vehicles',
+          filter: ['!=', ['get', 'state'], 'IDLE'],
+          layout: { 'icon-image': ['get', 'tag'], 'icon-offset': [0, -16], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        })
+      }
       m.addLayer({
         id: 'pick',
         type: 'circle',
@@ -257,7 +274,7 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
         },
       })
       ready.current = true
-      draw(m, latest.current.playback, latest.current.time)
+      draw(m, latest.current.playback, latest.current.clock.t)
       drawPick(m, latest.current.pick ?? null)
     })
     m.on('click', (e: maplibregl.MapMouseEvent) => {
@@ -296,14 +313,71 @@ export function MapView({ net, playback, time, basemap, dark, onSelectIncident, 
   }, [net, basemap, dark, compact])
 
   useEffect(() => {
-    if (map.current && ready.current) draw(map.current, playback, time)
-  }, [playback, time])
+    let last = 0
+    let timer = 0
+    const paint = () => {
+      timer = 0
+      last = performance.now()
+      if (map.current && ready.current) draw(map.current, playback, clock.t)
+    }
+    paint()
+    // Saniyede en çok ~30 çizim; atlanan son kare kısa bir gecikmeyle çizilir.
+    const off = clock.subscribe(() => {
+      const wait = FRAME_MS - (performance.now() - last)
+      if (wait <= 0) {
+        if (timer) window.clearTimeout(timer)
+        paint()
+      } else if (!timer) timer = window.setTimeout(paint, wait)
+    })
+    return () => {
+      off()
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [playback, clock])
 
   useEffect(() => {
     if (map.current && ready.current) drawPick(map.current, pick ?? null)
   }, [pick])
 
   return <div ref={el} className="map" role="region" aria-label="Simülasyon haritası" />
+}
+
+const FRAME_MS = 30
+
+// Haritadaki numaralar (v1'deki gibi A3, Ç7). Yazı tipi sunucusu gerekmesin diye
+// etiketler tarayıcıda çizilip simge olarak eklenir.
+const KIND_LETTER: Record<string, string> = { ambulance: 'A', fire: 'İ', police: 'P' }
+function ensureTag(m: maplibregl.Map, text: string, color: string): string {
+  const id = `tag-${text}`
+  if (m.hasImage(id)) return id
+  const r = 2
+  const c = document.createElement('canvas')
+  const ctx = c.getContext('2d')!
+  const font = `700 ${10 * r}px Inter, system-ui, sans-serif`
+  ctx.font = font
+  c.width = Math.ceil(ctx.measureText(text).width) + 7 * r
+  c.height = 14 * r
+  ctx.font = font
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'
+  ctx.beginPath()
+  ctx.roundRect(0, 0, c.width, c.height, 4 * r)
+  ctx.fill()
+  ctx.fillStyle = color
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, c.width / 2, c.height / 2 + r / 2)
+  m.addImage(id, ctx.getImageData(0, 0, c.width, c.height), { pixelRatio: r })
+  return id
+}
+
+// Seyrek değişen katmanlar yalnızca içerikleri değişince güncellenir.
+const lastDrawn = new WeakMap<maplibregl.Map, Record<string, string>>()
+function changed(m: maplibregl.Map, layer: string, key: string): boolean {
+  let c = lastDrawn.get(m)
+  if (!c) lastDrawn.set(m, (c = {}))
+  if (c[layer] === key) return false
+  c[layer] = key
+  return true
 }
 
 function drawPick(m: maplibregl.Map, pick: [number, number] | null) {
@@ -316,26 +390,29 @@ function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
   const set = (id: string, data: FC) => (m.getSource(id) as GeoJSONSource | undefined)?.setData(data)
   if (!pb) {
     for (const id of ['routes', 'incidents', 'vehicles', 'closures', 'closure-signs']) set(id, empty)
+    lastDrawn.delete(m)
     drawStations(m, null, [])
     return
   }
   const net = pb.net
   const active = (pb.trace.closures ?? []).filter(([, , t0, t1]) => t0 <= t && (t1 == null || t1 > t))
-  set('closures', {
-    type: 'FeatureCollection',
-    features: active.map(([u, v, , , name]) => ({ type: 'Feature', properties: { name }, geometry: { type: 'LineString', coordinates: edgeGeom(net, u, v) } })),
-  })
-  set('closure-signs', {
-    type: 'FeatureCollection',
-    features: active.map(([u, v]) => {
-      const g = edgeGeom(net, u, v)
-      return { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: g[Math.floor((g.length - 1) / 2)] } }
-    }),
-  })
+  if (changed(m, 'closures', active.map(([u, v]) => `${u}-${v}`).join())) {
+    set('closures', {
+      type: 'FeatureCollection',
+      features: active.map(([u, v, , , name]) => ({ type: 'Feature', properties: { name }, geometry: { type: 'LineString', coordinates: edgeGeom(net, u, v) } })),
+    })
+    set('closure-signs', {
+      type: 'FeatureCollection',
+      features: active.map(([u, v]) => {
+        const g = edgeGeom(net, u, v)
+        return { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: g[Math.floor((g.length - 1) / 2)] } }
+      }),
+    })
+  }
   const tr = pb.trace.traffic
-  if (m.getLayer('traffic')) {
-    if (tr && tr.length) {
-      const f = tr[Math.min(tr.length - 1, Math.max(0, Math.floor(t / 3600)))][0]
+  const f = tr?.length ? tr[Math.min(tr.length - 1, Math.max(0, Math.floor(t / 3600)))][0] : null
+  if (m.getLayer('traffic') && changed(m, 'traffic', String(f))) {
+    if (f != null) {
       m.setLayoutProperty('traffic', 'visibility', 'visible')
       m.setPaintProperty('traffic', 'line-color', trafficColor(f))
     } else m.setLayoutProperty('traffic', 'visibility', 'none')
@@ -350,6 +427,7 @@ function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
         kind: v.kind,
         state: v.state,
         label: `${KIND_LABEL[v.kind]} #${v.id}`,
+        tag: v.state === 'IDLE' ? '' : ensureTag(m, `${KIND_LETTER[v.kind]}${v.id}`, KIND_COLOR[v.kind]),
         stateLabel: STATE_LABEL[v.state],
         algorithm: pb.tripAlgorithm(v.id, t) ?? '',
         incident: v.incident ?? '',
@@ -367,17 +445,17 @@ function draw(m: maplibregl.Map, pb: Playback | null, t: number) {
         geometry: { type: 'LineString', coordinates: v.remaining! },
       })),
   })
-  set('incidents', {
-    type: 'FeatureCollection',
-    features: pb
-      .incidents(t)
-      .sort((a, b) => a.rec.priority - b.rec.priority)
-      .map((i) => ({
+  const incs = pb.incidents(t).sort((a, b) => a.rec.priority - b.rec.priority)
+  if (changed(m, 'incidents', incs.map((i) => `${i.rec.id}:${i.rec.node}:${i.rec.priority}:${i.status}`).join())) {
+    set('incidents', {
+      type: 'FeatureCollection',
+      features: incs.map((i) => ({
         type: 'Feature',
-        properties: { id: i.rec.id, status: i.status, priority: i.rec.priority },
+        properties: { id: i.rec.id, status: i.status, priority: i.rec.priority, tag: ensureTag(m, `Ç${i.rec.id}`, '#191919') },
         geometry: { type: 'Point', coordinates: pb.coord(i.rec.node) },
       })),
-  })
+    })
+  }
   drawStations(m, pb, vs)
 }
 
@@ -395,8 +473,21 @@ const STATION_ICON: Record<string, string> = {
 }
 const stationMarkers = new WeakMap<maplibregl.Map, { key: string; items: { el: HTMLElement; node: number; total: number }[]; markers: maplibregl.Marker[] }>()
 
+const stationKeys = new WeakMap<Playback, { key: string; homeOf: Map<number, number> }>()
+function stationInfo(pb: Playback) {
+  let s = stationKeys.get(pb)
+  if (!s) {
+    s = {
+      key: JSON.stringify(pb.trace.stations) + JSON.stringify(pb.trace.hospitals ?? []) + pb.trace.vehicles.length,
+      homeOf: new Map(pb.trace.vehicles.map((v) => [v.id, v.home])),
+    }
+    stationKeys.set(pb, s)
+  }
+  return s
+}
+
 function drawStations(m: maplibregl.Map, pb: Playback | null, vs: { kind: string; state: string; id: number }[]) {
-  const key = pb ? JSON.stringify(pb.trace.stations) + JSON.stringify(pb.trace.hospitals ?? []) + pb.trace.vehicles.length : ''
+  const key = pb ? stationInfo(pb).key : ''
   let cur = stationMarkers.get(m)
   if (!cur || cur.key !== key) {
     cur?.markers.forEach((mk) => mk.remove())
@@ -456,12 +547,13 @@ function drawStations(m: maplibregl.Map, pb: Playback | null, vs: { kind: string
     stationMarkers.set(m, cur)
   }
   if (!pb) return
-  const homeOf = new Map(pb.trace.vehicles.map((v) => [v.id, v.home]))
+  const { homeOf } = stationInfo(pb)
   for (const it of cur.items) {
     const mine = vs.filter((v) => homeOf.get(v.id) === it.node)
     const idle = mine.filter((v) => v.state === 'IDLE').length
     const patrol = mine.filter((v) => v.state === 'PATROLLING').length
-    it.el.querySelector('small')!.textContent =
-      `${idle}/${it.total} araç boşta` + (patrol ? `, ${patrol} devriyede` : '')
+    const text = `${idle}/${it.total} araç boşta` + (patrol ? `, ${patrol} devriyede` : '')
+    const small = it.el.querySelector('small')!
+    if (small.textContent !== text) small.textContent = text
   }
 }

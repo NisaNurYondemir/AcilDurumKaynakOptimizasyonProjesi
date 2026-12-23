@@ -85,6 +85,24 @@ def ensure_weight(g: nx.DiGraph, key: str, fa: float, fl: float) -> None:
         if tt > 0:
             vmax = max(vmax, euclid(g, u, v) / tt)
     g.graph[f"vmax:{key}"] = vmax or g.graph["max_speed_mps"]
+    g.graph[f"factors:{key}"] = (fa, fl)
+
+
+def restore_edge(g: nx.DiGraph, u, v, data: dict) -> None:
+    """Kapalı yolu ağa geri ekler.
+
+    Yol kapalıyken trafik saati değiştiyse o saatin ağırlığı bu kenara hiç
+    yazılmamıştır; ağda tanımlı bütün saat ağırlıkları burada tamamlanır.
+    A* sezgiselinin en yüksek hızı da bu kenarı kapsayacak biçimde güncellenir.
+    """
+    g.add_edge(u, v, **data)
+    d = g[u][v]
+    for name in [k for k in g.graph if isinstance(k, str) and k.startswith("factors:")]:
+        key = name[len("factors:"):]
+        fa, fl = g.graph[name]
+        d[key] = d["travel_time"] / (fa if is_arterial(d) else fl)
+        if d[key] > 0:
+            g.graph[f"vmax:{key}"] = max(g.graph[f"vmax:{key}"], euclid(g, u, v) / d[key])
 
 
 def vmax_for(g: nx.DiGraph, key: str) -> float:

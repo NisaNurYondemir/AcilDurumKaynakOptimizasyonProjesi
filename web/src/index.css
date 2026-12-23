@@ -356,3 +356,15 @@ table.closures td { padding: 4px 2px; border-top: 1px solid var(--border); }
 .station-marker.sample .station-icon { border-style: dashed; }
 .station-labels-off .station-label { display: none; }
 .station-labels-off .station-marker.show .station-label { display: flex; }
+
+/* Uyarılar, ilerleme, geçmiş bandı */
+.field-error { color: var(--danger); font-size: 12.5px; margin: 0; }
+.panel input[aria-invalid='true'] { border-color: var(--danger); }
+.notice { margin: 12px 16px 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; background: #fff4d6; color: #6b4a00; display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.past { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: #fff4d6; color: #6b4a00; }
+.past .secondary { color: var(--text); }
+@media (prefers-color-scheme: dark) { .notice, .past { background: #3a2f12; color: #f2d27a; } }
+.progress { margin: 12px 16px 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.progress > div { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.progress progress { width: 100%; accent-color: var(--accent); }
+.summary dt.wide { grid-column: 1 / -1; margin-top: 6px; font-weight: 600; color: var(--text); }
