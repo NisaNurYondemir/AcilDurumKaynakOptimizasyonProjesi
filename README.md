@@ -106,7 +106,8 @@ v1/             geçen yılın notebook'u ve raporu
   dolaşır ve oradan atanabilir; devriye "meşgul" sayılmaz.
 - **Büyüyen olay:** yangın belli olasılıkla olay yerinde büyür ve ek araç ister.
 - **Eksik ekiple başlama:** ekip `partial_start_min` (20 dk) içinde tamamlanmazsa olay yerindekiler işe başlar, yoldaki
-  ek araçlar geri çağrılır. Bu kural, araçların birbirini bekleyip kilitlendiği (hold-and-wait) durumu önler.
+  ek araçlar geri çağrılır. Olay büyürse süre baştan başlar. Bu olaylar tam ekip ortalamasına girmez, "eksik ekiple
+  başlanan" oranı olarak ayrıca raporlanır. Bu kural, araçların birbirini bekleyip kilitlendiği (hold-and-wait) durumu önler.
 - Bu davranışlar ayrı bir rastgele sayı akışından çekilir; aynı tohum, eski çağrı dizisini değiştirmeden üretir.
 
 ### Trafik ve yol kapatma
@@ -118,7 +119,8 @@ v1/             geçen yılın notebook'u ve raporu
   öğlen başlar; Ayarlar'dan başlangıç saati (ör. 07 sabah, 17 akşam zirvesi) seçilebilir veya trafik kapatılabilir.
 - **Yol kapatma:** haritada yola dokunup "Yolu kapat" (30 dk, 60 dk, süresiz) ya da yapılandırmada planlı kapatma
   (`closures: [{latlon, start_min, duration_min}]`). Rotası o yoldan geçen araçlar bir sonraki kavşakta yeni rotaya geçer.
-  Bir noktayı tamamen ulaşılamaz bırakacak kapatma (ör. çıkmaz sokağın tek girişi) reddedilir. Kapatma yalnızca o
+  Bir noktayı tamamen ulaşılamaz bırakacak kapatma (ör. çıkmaz sokağın tek girişi) reddedilir; 150 m içinde
+  yol yoksa da kapatma yapılmaz. Aynı yol yeniden kapatılırsa son kapatmanın süresi geçerlidir. Kapatma yalnızca o
   simülasyonun ağ kopyasını değiştirir.
 
 ### Atama politikaları

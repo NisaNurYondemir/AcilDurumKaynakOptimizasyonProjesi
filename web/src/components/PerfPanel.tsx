@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { BenchmarkResult, Summ } from '../engine/types'
 import { routingLabel } from '../labels'
+import { numText, numValue } from '../numbers'
 
 // Algoritma renkleri: kategorik paletin ilk üç yuvası, varlığa sabit.
 const ALGO_COLOR: Record<string, string> = { dijkstra: '#257de0', astar: '#f47230', greedy: '#00b894' }
@@ -75,6 +76,7 @@ function Bars({ res, metric }: { res: BenchmarkResult; metric: (typeof METRICS)[
 export function PerfPanel({ onRun, res, busy, network }: { onRun: (pairs: number) => void; res: BenchmarkResult | null; busy: boolean; network: string }) {
   const [pairs, setPairs] = useState(50)
   const [table, setTable] = useState(false)
+  const valid = Number.isInteger(pairs) && pairs >= 5 && pairs <= 500
   return (
     <div className="perf">
       <section className="perf-head">
@@ -88,11 +90,12 @@ export function PerfPanel({ onRun, res, busy, network }: { onRun: (pairs: number
         <div className="actions">
           <label className="inline">
             <span>Deneme</span>
-            <input type="number" min={5} max={500} value={pairs} onChange={(e) => setPairs(Number(e.target.value))} />
+            <input type="number" min={5} max={500} value={numText(pairs)} onChange={(e) => setPairs(numValue(e.target.value))} />
           </label>
-          <button className="primary" disabled={busy} onClick={() => onRun(pairs)}>
+          <button className="primary" disabled={busy || !valid} onClick={() => onRun(pairs)}>
             {busy ? 'Çalışıyor…' : 'Testi çalıştır'}
           </button>
+          {!valid && <span className="field-error">Deneme sayısı 5 ile 500 arasında bir tam sayı olmalı.</span>}
         </div>
       </section>
       {res && (

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { Playback } from '../playback'
 import { fmtClock } from '../playback'
-import type { SessionState } from '../engine/types'
+import { parseCoord, splitPair } from '../coords'
+import type { BenchmarkResult, SessionState } from '../engine/types'
 import type { SessionReport } from '../engine/client'
 import {
   EVENT_LABEL,
@@ -32,7 +33,11 @@ interface Props {
   onReport: () => void
   onCloseRoad: (lat: number, lon: number, minutes: number | null) => void
   onReopenRoad: (u: number, v: number) => void
-  report: SessionReport | null
+  report: (SessionReport & { at: number }) | null
+  bench: BenchmarkResult | null
+  /** Ekrandaki saat motorun saatinden geride: kayıttaki geçmiş izleniyor. */
+  past: boolean
+  onLive: () => void
   selected: number | null
   onSelect: (id: number | null) => void
   latlon: boolean
@@ -42,37 +47,68 @@ const fmtMin = (x: number | null | undefined) => (x == null ? '–' : x.toFixed(
 
 export function SimPanel(p: Props) {
   const { st, pb, time } = p
-  const s = st.stats
+  // Panel, haritayla aynı ana (time) bakar; geri sarınca sayaçlar da geri gider.
+  const s = pb.counters(time)
+  const queue = pb.queue(time)
+  const fleet = pb.fleet(time)
+  const idle = fleet.filter((v) => v.state === 'IDLE').length
+  const hours = pb.trace.traffic
+  const now = st.traffic_now
+  const hourIndex = Math.floor(time / 3600)
+  const traffic =
+    now && hours?.length
+      ? { hour: (((now.hour - Math.floor(st.now / 3600) + hourIndex) % 24) + 24) % 24, f: hours[Math.min(hours.length - 1, hourIndex)] }
+      : null
   const [type, setType] = useState(p.types[0] ?? '')
   const [prio, setPrio] = useState(4)
   const [lat, setLat] = useState('')
   const [lon, setLon] = useState('')
   const curLat = p.pick ? p.pick[1].toFixed(6) : lat
   const curLon = p.pick ? p.pick[0].toFixed(6) : lon
-  const valid = Number.isFinite(parseFloat(curLat)) && Number.isFinite(parseFloat(curLon))
-  const byPrio = [4, 3, 2, 1].map((x) => st.queue.filter((q) => q.priority === x).length)
+  const latNum = parseCoord(curLat, 90)
+  const lonNum = parseCoord(curLon, 180)
+  const badCoord = (curLat.trim() !== '' && latNum == null) || (curLon.trim() !== '' && lonNum == null)
+  // Bir alana yazarken öbüründeki değer korunur; haritadan kopyalanan çift ikiye ayrılır.
+  const typeCoord = (which: 'lat' | 'lon', text: string) => {
+    const pair = splitPair(text)
+    setLat(pair ? pair[0] : which === 'lat' ? text : curLat)
+    setLon(pair ? pair[1] : which === 'lon' ? text : curLon)
+    p.onPick(null)
+  }
+  const byPrio = [4, 3, 2, 1].map((x) => queue.filter((q) => q.priority === x).length)
   const sel = p.selected != null ? pb.trace.incidents.find((i) => i.id === p.selected) : null
 
   return (
     <div className="panel-body">
+      {p.past && (
+        <div className="past" role="status">
+          <span>
+            Geçmişi izliyorsunuz ({fmtClock(time)}). Burada yapacağınız işlem simülasyonu bu andan devam ettirir, {fmtClock(st.now)} saatine kadar olan
+            kısım silinir.
+          </span>
+          <button className="secondary" onClick={p.onLive}>
+            Son ana dön
+          </button>
+        </div>
+      )}
       <section className="tiles">
         <div className="tile">
           <span className="tile-label">Çağrı (çözülen)</span>
           <span className="tile-value">
-            {s.total_calls}
-            <small> ({s.resolved_calls})</small>
+            {s.calls}
+            <small> ({s.resolved})</small>
           </span>
         </div>
         <div className="tile">
           <span className="tile-label">Kuyrukta</span>
-          <span className="tile-value">{s.pending_calls}</span>
-          {s.pending_calls > 0 && <span className="tile-note">araç bekliyor</span>}
+          <span className="tile-value">{queue.length}</span>
+          {queue.length > 0 && <span className="tile-note">araç bekliyor</span>}
         </div>
         <div className="tile">
           <span className="tile-label">Boş araç</span>
           <span className="tile-value">
-            {s.idle_vehicles}
-            <small>/{s.vehicles}</small>
+            {idle}
+            <small>/{fleet.length}</small>
           </span>
         </div>
       </section>
@@ -85,11 +121,11 @@ export function SimPanel(p: Props) {
             <div className="row">
               <label>
                 <span>Enlem</span>
-                <input inputMode="decimal" value={curLat} onChange={(e) => { p.onPick(null); setLat(e.target.value) }} placeholder="41.0082" />
+                <input inputMode="decimal" value={curLat} aria-invalid={curLat.trim() !== '' && latNum == null} onChange={(e) => typeCoord('lat', e.target.value)} placeholder="41.0082" />
               </label>
               <label>
                 <span>Boylam</span>
-                <input inputMode="decimal" value={curLon} onChange={(e) => { p.onPick(null); setLon(e.target.value) }} placeholder="28.9784" />
+                <input inputMode="decimal" value={curLon} aria-invalid={curLon.trim() !== '' && lonNum == null} onChange={(e) => typeCoord('lon', e.target.value)} placeholder="28.9784" />
               </label>
             </div>
             <div className="row">
@@ -116,8 +152,9 @@ export function SimPanel(p: Props) {
                 </select>
               </label>
             </div>
+            {badCoord && <p className="field-error">Koordinatı 41.0082 ya da 41,0082 biçiminde yazın (enlem en çok 90, boylam en çok 180).</p>}
             <div className="actions">
-              <button className="primary" disabled={!valid} onClick={() => p.onAddCall(parseFloat(curLat), parseFloat(curLon), prio, type)}>
+              <button className="primary" disabled={latNum == null || lonNum == null} onClick={() => p.onAddCall(latNum!, lonNum!, prio, type)}>
                 Çağrı oluştur
               </button>
               <button className="secondary" onClick={p.onTestPoints}>
@@ -133,12 +170,12 @@ export function SimPanel(p: Props) {
       {(st.traffic_now || p.latlon) && (
         <section className="card">
           <h3>Trafik ve yol kapatma</h3>
-          {st.traffic_now ? (
+          {traffic ? (
             <p className="traffic-now">
-              <span className="dot" style={{ background: trafficColor(st.traffic_now.arterial) }} />
-              Trafik saati {String(st.traffic_now.hour).padStart(2, '0')}:00–{String((st.traffic_now.hour + 1) % 24).padStart(2, '0')}:00. Hız
-              çarpanı: ana caddeler {st.traffic_now.arterial.toFixed(2).replace('.', ',')}, ara sokaklar{' '}
-              {st.traffic_now.local.toFixed(2).replace('.', ',')} (1 = trafik yok).
+              <span className="dot" style={{ background: trafficColor(traffic.f[0]) }} />
+              Trafik saati {String(traffic.hour).padStart(2, '0')}:00–{String((traffic.hour + 1) % 24).padStart(2, '0')}:00. Hız
+              çarpanı: ana caddeler {traffic.f[0].toFixed(2).replace('.', ',')}, ara sokaklar{' '}
+              {traffic.f[1].toFixed(2).replace('.', ',')} (1 = trafik yok).
             </p>
           ) : (
             <p className="muted small">Bu senaryoda trafik kapalı. Ayarlar'dan açabilirsiniz.</p>
@@ -165,13 +202,13 @@ export function SimPanel(p: Props) {
             </>
           )}
           {(() => {
-            const open = (st.trace.closures ?? []).filter(([, , t0, t1]) => t0 <= st.now && (t1 == null || t1 > st.now))
+            const open = (st.trace.closures ?? []).filter(([, , t0, t1]) => t0 <= time + 0.1 && (t1 == null || t1 > time))
             return open.length > 0 ? (
               <table className="closures">
                 <tbody>
                   {open.map(([u, v, t0, t1, name]) => (
                     <tr key={`${u}-${v}-${t0}`}>
-                      <td>{name ? name[0].toUpperCase() + name.slice(1) : 'Yol'}</td>
+                      <td>{name ? name[0].toLocaleUpperCase('tr') + name.slice(1) : 'Yol'}</td>
                       <td className="muted">
                         {fmtClock(t0)} → {t1 == null ? 'süresiz' : fmtClock(t1)}
                       </td>
@@ -242,11 +279,11 @@ export function SimPanel(p: Props) {
             <dd>{fmtClock(sel.created)}</dd>
             <dt>Gereken ekip</dt>
             <dd>
-              {Object.entries(sel.requirements)
+              {Object.entries(pb.requirementsAt(sel, time))
                 .map(([k, n]) => `${n} ${KIND_LABEL[k as VehicleKind]}`)
                 .join(', ')}
             </dd>
-            {Object.entries(sel.arrivals).map(([vid, t]) => [
+            {Object.entries(sel.arrivals).filter(([, t]) => t <= time + 0.1).map(([vid, t]) => [
               <dt key={`t${vid}`}>Araç #{vid}</dt>,
               <dd key={`d${vid}`}>{((t - sel.created) / 60).toFixed(1)} dk'da vardı</dd>,
             ])}
@@ -258,7 +295,7 @@ export function SimPanel(p: Props) {
 
       <section>
         <h3>Öncelikli kuyruk</h3>
-        {st.queue.length === 0 ? (
+        {queue.length === 0 ? (
           <p className="muted">Kuyruk boş: her çağrıya araç atanmış.</p>
         ) : (
           <>
@@ -276,7 +313,7 @@ export function SimPanel(p: Props) {
                 </tr>
               </thead>
               <tbody>
-                {st.queue.map((q, i) => (
+                {queue.map((q, i) => (
                   <tr key={q.id} onClick={() => p.onSelect(q.id)}>
                     <td>{i + 1}</td>
                     <td>
@@ -309,7 +346,7 @@ export function SimPanel(p: Props) {
             </tr>
           </thead>
           <tbody>
-            {st.fleet.map((v) => (
+            {fleet.map((v) => (
               <tr key={v.id}>
                 <td>
                   <span className="dot" style={{ background: KIND_COLOR[v.kind] }} />
@@ -320,7 +357,7 @@ export function SimPanel(p: Props) {
                   {v.algorithm ? (
                     <>
                       {routingLabel(v.algorithm)}
-                      <span className="muted"> · {v.route_m} m</span>
+                      <span className="muted"> · {v.length == null ? '–' : Math.round(v.length)} m</span>
                     </>
                   ) : (
                     '–'
@@ -336,7 +373,7 @@ export function SimPanel(p: Props) {
       <section>
         <h3>Olay günlüğü</h3>
         <ol className="log">
-          {[...st.notes].reverse().slice(0, 5).map((n, i) => (
+          {st.notes.filter((n) => n.t <= time + 0.1).reverse().slice(0, 5).map((n, i) => (
             <li key={`n${i}`} className="note-line">
               <time>{fmtClock(n.t)}</time>
               <span>{n.text}</span>
@@ -364,15 +401,21 @@ export function SimPanel(p: Props) {
         </div>
         {p.report && (
           <dl className="summary">
-            <dt>Çağrı / çözülen / bekleyen</dt>
+            <dt>Rapor saati</dt>
+            <dd>{fmtClock(p.report.at)}</dd>
+            <dt>Çağrı / çözülen</dt>
             <dd>
-              {p.report.metrics.calls} / {p.report.metrics.resolved} / {p.report.metrics.unserved}
+              {p.report.metrics.calls} / {p.report.metrics.resolved}
+            </dd>
+            <dt>Süren / araç bekleyen</dt>
+            <dd>
+              {p.report.metrics.unserved - (p.report.metrics.pending ?? 0)} / {p.report.metrics.pending ?? 0}
             </dd>
             <dt>İlk varış ort. / p90</dt>
             <dd>
               {fmtMin(p.report.metrics.first_resp_mean_min)} / {fmtMin(p.report.metrics.first_resp_p90_min)} dk
             </dd>
-            <dt>Tam ekip ort.</dt>
+            <dt>Tam ekip ort. (tamamlananlar)</dt>
             <dd>{fmtMin(p.report.metrics.full_resp_mean_min)} dk</dd>
             <dt>Hedefte (≤{pb.trace.meta.target_response_min} dk)</dt>
             <dd>{p.report.metrics.within_target_pct == null ? '–' : `%${p.report.metrics.within_target_pct.toFixed(0)}`}</dd>
@@ -418,6 +461,20 @@ export function SimPanel(p: Props) {
                 {r.trips} rota · ort. {(r.length_m / r.trips).toFixed(0)} m · {(r.compute_ms / r.trips).toFixed(2)} ms
               </dd>,
             ])}
+            {p.bench && (
+              <>
+                <dt className="wide">Algoritma performansı ({p.bench.pairs} rastgele rota)</dt>
+                {['dijkstra', 'astar', 'greedy'].map((a) => {
+                  const r = p.bench!.algorithms[a]
+                  return [
+                    <dt key={`pa${a}`}>{routingLabel(a)}</dt>,
+                    <dd key={`pb${a}`}>
+                      {r.ms.mean?.toFixed(2) ?? '–'} ms · {r.dist_m.mean?.toFixed(0) ?? '–'} m · başarı %{r.success_pct.toFixed(0)}
+                    </dd>,
+                  ]
+                })}
+              </>
+            )}
           </dl>
         )}
       </section>

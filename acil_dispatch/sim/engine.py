@@ -28,7 +28,7 @@ değişir (ana caddeler yoğun saatte ara sokaklardan çok yavaşlar); kararlar
 ve rotalar o anın trafiğine göre verilir. ``close_road`` bir yolu kapatır:
 rotası o yoldan geçen araçlar bir sonraki kavşakta yeni rotaya geçer.
 
-Eksik ekip kuralı: ilk araç vardıktan sonra ekip ``partial_start_min``
+Eksik ekip kuralı: ilk araç vardıktan (olay büyürse büyüdükten) sonra ekip ``partial_start_min``
 dakika içinde tamamlanmazsa olay yerindekiler işe başlar, yoldaki diğer
 araçlar geri çağrılır. Bu kural olmadan basit politikalar kilitlenebilir:
 her itfaiye, ekibi eksik başka bir olayda beklerken hiçbir olay bitmez
@@ -55,7 +55,7 @@ import networkx as nx
 from ..model import Hospital, Incident, Trip, Vehicle, VehicleKind, VehicleState
 from ..network import TravelTimeOracle
 from ..network.shortest_path import astar, greedy_best_first, shortest_path_dijkstra
-from ..network.traffic import TrafficModel, heuristic_for
+from ..network.traffic import TrafficModel, heuristic_for, restore_edge
 from .scenario import CallSpec, ScenarioConfig, place_stations
 
 
@@ -102,6 +102,7 @@ class Simulation:
         self._oracles: dict[str, TravelTimeOracle] = {"travel_time": oracle or TravelTimeOracle(g)}
         self._retired_searches = 0
         self.closed: dict[tuple, dict] = {}      # kapalı kenar → özgün kenar verisi
+        self._closure_id: dict[tuple, int] = {}  # kapalı kenar → onu kapatan kapatmanın numarası
         self.closure_log: list[list] = []        # [u, v, başlangıç, bitiş|None, ad]
         self.closure_reroutes = 0
         # 0: her değişiklikte hemen karar (varsayılan); > 0: karar penceresi (s).
@@ -114,6 +115,7 @@ class Simulation:
         self.incidents: dict[int, Incident] = {}
         self._queue: list[_Event] = []
         self._eseq = 0
+        self.processed = 0           # işlenen olay sayısı (geri sarma aynı noktayı bulsun diye)
         self._trip_seq: dict[int, int] = defaultdict(int)
         self.log_enabled = log
         self.log: list[str] = []
@@ -284,19 +286,22 @@ class Simulation:
         rotaya geçer. Kapatılan kenarları döndürür.
         """
         edges = [(u, v)] + ([(v, u)] if both else [])
+        edges = list(dict.fromkeys(edges))       # iki ucu aynı kavşak olan yol tek kenardır
         edges = [e for e in edges if self.g.has_edge(*e) and e not in self.closed]
         if not edges:
-            raise ValueError("Kapatılacak açık yol yok")
+            raise ValueError("Bu yol zaten kapalı")
         trial = self.g.copy() if self.g is self.base_g else self.g
         saved = {e: dict(trial[e[0]][e[1]]) for e in edges}
         trial.remove_edges_from(edges)
         if not nx.is_strongly_connected(trial):
             if trial is self.g:
                 for e, d in saved.items():
-                    trial.add_edge(*e, **d)
+                    restore_edge(trial, *e, d)
             raise ValueError("Bu yol kapatılırsa bazı noktalara hiç ulaşılamaz; kapatılmadı")
         self.g = trial
         self.closed.update(saved)
+        closure = len(self.closure_log) + 1
+        self._closure_id.update({e: closure for e in edges})
         self._reset_oracles()
         self._update_traffic()
         until = None if minutes is None else self.now + float(minutes) * 60.0
@@ -304,7 +309,7 @@ class Simulation:
         self._rec("CLOSE")
         self._say(f"Yol kapatıldı: {u}–{v}" + (f" ({minutes:.0f} dk)" if minutes else ""))
         if until is not None:
-            self._push(until, "REOPEN", edges=edges)
+            self._push(until, "REOPEN", edges=edges, closure=closure)
         self._reroute_around(set(edges))
         self._dispatch()
         return edges
@@ -319,7 +324,7 @@ class Simulation:
         return False
 
     def nearest_edge(self, spec: dict) -> tuple:
-        """Yapılandırmadaki konuma en yakın yol (kenar orta noktası).
+        """Verilen konuma en yakın yol (yolun çizgisine olan uzaklığa göre).
 
         ``latlon: [enlem, boylam]`` (gerçek ağ), ``at: [fx, fy]`` (göreli konum)
         veya doğrudan ``nodes: [u, v]``.
@@ -330,34 +335,32 @@ class Simulation:
             return u, v
         from ..network import graph as netgraph
         if "latlon" in spec:
-            lat, lon = spec["latlon"]
-            best = min(((u, v) for u, v in g.edges()),
-                       key=lambda e: netgraph.haversine_m(lat, lon,
-                                                          (g.nodes[e[0]]["lat"] + g.nodes[e[1]]["lat"]) / 2,
-                                                          (g.nodes[e[0]]["lon"] + g.nodes[e[1]]["lon"]) / 2))
-            return best
+            return netgraph.nearest_edge_latlon(g, *spec["latlon"])[0]
         xs = [d["x"] for _, d in g.nodes(data=True)]
         ys = [d["y"] for _, d in g.nodes(data=True)]
         fx, fy = spec["at"]
         px = min(xs) + fx * (max(xs) - min(xs))
         py = min(ys) + fy * (max(ys) - min(ys))
-        return min(((u, v) for u, v in g.edges()),
-                   key=lambda e: ((g.nodes[e[0]]["x"] + g.nodes[e[1]]["x"]) / 2 - px) ** 2
-                   + ((g.nodes[e[0]]["y"] + g.nodes[e[1]]["y"]) / 2 - py) ** 2)
+        nodes = g.nodes
+        return min(g.edges(), key=lambda e: netgraph.point_segment_sq(
+            nodes[e[0]]["x"] - px, nodes[e[0]]["y"] - py, nodes[e[1]]["x"] - px, nodes[e[1]]["y"] - py))
 
     def reopen_road(self, u, v) -> list[tuple]:
-        edges = [e for e in ((u, v), (v, u)) if e in self.closed]
+        edges = [e for e in dict.fromkeys(((u, v), (v, u))) if e in self.closed]
         return self._reopen(edges)
 
-    def _on_reopen(self, edges) -> bool:
-        self._reopen([e for e in edges if e in self.closed])
+    def _on_reopen(self, edges, closure: int) -> bool:
+        # Yol bu arada elle açılıp yeniden kapatılmış olabilir: yalnızca bu
+        # zamanlayıcıyı kuran kapatma hâlâ geçerliyse aç.
+        self._reopen([e for e in edges if self._closure_id.get(e) == closure])
         return False
 
     def _reopen(self, edges) -> list[tuple]:
         if not edges:
             return []
         for e in edges:
-            self.g.add_edge(*e, **self.closed.pop(e))
+            restore_edge(self.g, *e, self.closed.pop(e))
+            self._closure_id.pop(e, None)
         for rec in self.closure_log:
             if rec[3] is None or rec[3] > self.now:
                 if (rec[0], rec[1]) in edges or (rec[1], rec[0]) in edges:
@@ -376,14 +379,19 @@ class Simulation:
                 continue
             if v.trip.end_time <= self.now:
                 continue
-            start, t_start = v.position(self.now)
+            if self.now < v.trip.times[0]:
+                # Henüz yola çıkmadı: hareket saati (çıkış hazırlığı dahil) değişmez.
+                start, t_start, ready = v.trip.path[0], v.trip.times[0], v.trip.ready
+            else:
+                start, t_start = v.position(self.now)
+                ready = None
             path = v.trip.path
             k = path.index(start) if start in path else 0
             if not any((a, b) in closed for a, b in zip(path[k:], path[k + 1:])):
                 continue
             goal = path[-1]
             new_path = self._route(start, goal)
-            v.trip = Trip.build(new_path, t_start, self.oracle.edge_time)
+            v.trip = Trip.build(new_path, t_start, self.oracle.edge_time, ready=ready)
             kind, purpose, data = v._trip_end
             self._rec_trip(v, purpose)
             self._schedule_trip(v, kind, purpose, **data)
@@ -416,20 +424,39 @@ class Simulation:
 
     def _process(self, ev: _Event) -> None:
         self.now = ev.time
+        self.processed += 1
         self._update_traffic()
         changed = getattr(self, f"_on_{ev.kind.lower()}")(**ev.data)
         if changed:
             self._dispatch()
 
+    def process_next(self) -> None:
+        """Kuyruktaki tek olayı, görünür olup olmadığına bakmadan işler."""
+        self._process(heapq.heappop(self._queue))
+
+    def set_clock(self, t: float) -> None:
+        """Saati, arada olay işlemeden ``t``'ye getirir (geri sarmada kayıtlı ana dönmek için)."""
+        self.now = max(self.now, t)
+
     def next_event_time(self) -> float:
         return self._queue[0].time if self._queue else math.inf
 
     def step(self) -> bool:
-        """Sıradaki tek olayı işler (v1'deki "bir adım ilerlet"). Olay yoksa False."""
-        if not self._queue or self._queue[0].time > self.end_time:
-            return False
-        self._process(heapq.heappop(self._queue))
-        return True
+        """Sıradaki olaya ilerler (v1'deki "bir adım ilerlet"). Olay yoksa False.
+
+        Kullanıcının göremeyeceği iç olaylar (polisin bir devriye noktasından
+        ötekine geçmesi, geçersizleşmiş zamanlayıcılar) atlanır. Kuyrukta
+        devriyeden başka bir şey kalmadıysa tek devriye olayı işlenir.
+        """
+        while self._queue and self._queue[0].time <= self.end_time:
+            only_patrol = all(e.kind == "PATROL" for e in self._queue)
+            before = len(self.event_log)
+            ev = heapq.heappop(self._queue)
+            self._process(ev)
+            visible = len(self.event_log) > before if self.record else ev.kind != "PATROL"
+            if visible or only_patrol:
+                return True
+        return False
 
     def advance(self, until: float, set_clock: bool = True) -> int:
         """``until`` anına kadarki bütün olayları işler ve saati oraya getirir.
@@ -515,13 +542,14 @@ class Simulation:
             self.reroute_count += 1
         if v.state == VehicleState.PATROLLING:
             self.patrol_dispatches += 1
-        start, t_start = v.position(self.now)
+        start, ready = v.position(self.now)
+        t_start = ready
         if v.state == VehicleState.IDLE:
             t_start += self.turnout_s.get(v.kind, 0.0)   # istasyondan çıkış hazırlığı
         path = self._route(start, inc.node)
         if not path:
             raise RuntimeError(f"{start} → {inc.node} yolu yok")
-        v.trip = Trip.build(path, t_start, self.oracle.edge_time)
+        v.trip = Trip.build(path, t_start, self.oracle.edge_time, ready=ready)
         v.incident_id = inc.id
         self._set_state(v, VehicleState.DISPATCHED)
         self._rec_trip(v, "scene")
@@ -542,6 +570,7 @@ class Simulation:
                        service_time=call.service_time, manual=manual,
                        transport=call.transport and bool(self.hospitals),
                        specialty=itype.specialty, escalates=call.escalate)
+        inc.req_log.append((self.now, dict(inc.requirements)))
         self.incidents[iid] = inc
         self._calls[iid] = call
         self._rec("CALL", None, iid)
@@ -566,26 +595,31 @@ class Simulation:
                 self.escalations += 1
                 for kind, n in itype.escalation_add:
                     inc.requirements[kind] = inc.requirements.get(kind, 0) + n
+                inc.req_log.append((self.now, dict(inc.requirements)))
                 self._rec("ESCALATE", vid, iid)
                 self._say(f"{inc} büyüdü, ek araç isteniyor")
-                self._push(self.now + self.partial_start_s, "PARTIAL", iid=iid)
+                self._start_partial_timer(inc)      # ek araç için süre baştan başlar
                 return True
             self._start_work(inc)
-        elif len(inc.arrivals) == 1 and not inc.work_started:
-            self._push(self.now + self.partial_start_s, "PARTIAL", iid=iid)
+        elif len(inc.arrivals) == 1 and inc.work_started is None:
+            self._start_partial_timer(inc)
         return False
 
+    def _start_partial_timer(self, inc: Incident) -> None:
+        inc.partial_due = self.now + self.partial_start_s
+        self._push(inc.partial_due, "PARTIAL", iid=inc.id, due=inc.partial_due)
+
     def _start_work(self, inc: Incident) -> None:
-        if inc.work_started:
+        if inc.work_started is not None:
             return
         inc.work_started = self.now
         self._push(self.now + inc.service_time, "CLEAR", iid=inc.id)
 
-    def _on_partial(self, iid: int) -> bool:
+    def _on_partial(self, iid: int, due: float) -> bool:
         """Ekip zamanında tamamlanmadı: olay yerindekiler işe başlar."""
         inc = self.incidents[iid]
-        if inc.work_started or inc.resolved_at is not None:
-            return False
+        if inc.work_started is not None or due != inc.partial_due:
+            return False      # iş başladı ya da olay büyüdüğü için süre yenilendi
         self.partial_starts += 1
         inc.partial = True
         changed = False
@@ -599,6 +633,7 @@ class Simulation:
                     self._release(v)
                     changed = True
         inc.requirements = {k: len(ids) for k, ids in inc.assigned.items() if ids}
+        inc.req_log.append((self.now, dict(inc.requirements)))
         self._rec("PARTIAL", None, iid)
         self._say(f"{inc}: ekip tamamlanmadı, olay yerindekiler işe başladı")
         self._start_work(inc)
@@ -712,7 +747,7 @@ class Simulation:
             target = rng.choice([n for n in self._patrol_nodes[v.id] if n != start])
         dwell = rng.uniform(0.0, 120.0) if v.state == VehicleState.PATROLLING else 0.0
         path = self._route(start, target)
-        v.trip = Trip.build(path, t_start + dwell, self.oracle.edge_time)
+        v.trip = Trip.build(path, t_start + dwell, self.oracle.edge_time, ready=t_start)
         self._set_state(v, VehicleState.PATROLLING)
         self._rec_trip(v, "patrol")
         self._schedule_trip(v, "PATROL", "patrol")

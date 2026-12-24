@@ -137,6 +137,8 @@ def build_trace(sim, policy_name: str, seed: int, metrics: dict | None = None,
             "created": _r(i.created), "first_dispatch": _r(i.first_dispatch),
             "resolved": _r(i.resolved_at), "service": _r(i.service_time),
             "requirements": {k.value: n for k, n in i.requirements.items()},
+            # Gereksinimin geçmişi (büyüme, eksik ekip): oynatıcı geri sarınca doğru sayıyı gösterir.
+            "req_log": [[_r(t), {k.value: n for k, n in req.items()}] for t, req in i.req_log],
             "assigned": {k.value: ids for k, ids in i.assigned.items()},
             "arrivals": {str(vid): _r(t) for vid, t in i.arrivals.items()},
             "transport": i.transport,
